@@ -39,10 +39,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
  && dpkg-reconfigure -f noninteractive tzdata \
  && rm -rf /var/lib/apt/lists/*
 
-RUN mkdir -p /workspace /state \
- && rm -rf /root/.claude /root/.claude.json \
- && ln -s /state/.claude /root/.claude \
- && ln -s /state/.claude.json /root/.claude.json
+RUN mkdir -p /workspace /home/node/.claude \
+ && touch /home/node/.claude.json \
+ && chown -R node:node /home/node
 
 RUN HTTP_PROXY="${HTTP_PROXY}" \
     HTTPS_PROXY="${HTTPS_PROXY}" \

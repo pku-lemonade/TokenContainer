@@ -6,7 +6,8 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 IMAGE_NAME=${IMAGE_NAME:-claude-dev}
 CONTAINER_NAME=${CONTAINER_NAME:-claude-dev}
 WORKSPACE_DIR=${WORKSPACE_DIR:-${HOME}/code}
-STATE_DIR=${STATE_DIR:-${HOME}/.local/share/claude-dev}
+DEFAULT_STATE_DIR=${HOME}/.local/share/lemon
+STATE_DIR=${STATE_DIR:-${DEFAULT_STATE_DIR}}
 SHARED_SOCKET_DIR=${SHARED_SOCKET_DIR:-/var/tmp/podman-${USER}}
 SHARED_SOCKET_PATH=${SHARED_SOCKET_PATH:-${SHARED_SOCKET_DIR}/podman.sock}
 SYSTEMD_SOCKET_OVERRIDE_DIR=${SYSTEMD_SOCKET_OVERRIDE_DIR:-${HOME}/.config/systemd/user/podman.socket.d}
@@ -16,6 +17,8 @@ HOST_TERM=${HOST_TERM:-${TERM:-xterm-256color}}
 HOST_COLORTERM=${HOST_COLORTERM:-${COLORTERM:-}}
 HOST_TERMINFO_DIR=${HOST_TERMINFO_DIR:-}
 CONTAINER_TERMINFO_DIR=${CONTAINER_TERMINFO_DIR:-/root/.terminfo-host}
+CONTAINER_EXEC_USER=${CONTAINER_EXEC_USER:-node}
+CONTAINER_EXEC_HOME=${CONTAINER_EXEC_HOME:-/home/node}
 PROXY_HOST=${PROXY_HOST:-host.containers.internal}
 PROXY_PORT=${PROXY_PORT:-50834}
 HTTP_PROXY_URL=${HTTP_PROXY_URL:-http://${PROXY_HOST}:${PROXY_PORT}}
@@ -47,6 +50,8 @@ Defaults:
   TZ_NAME=${TZ_NAME}
   HOST_TERM=${HOST_TERM}
   HOST_COLORTERM=${HOST_COLORTERM}
+  CONTAINER_EXEC_USER=${CONTAINER_EXEC_USER}
+  CONTAINER_EXEC_HOME=${CONTAINER_EXEC_HOME}
   PROXY_HOST=${PROXY_HOST}
   PROXY_PORT=${PROXY_PORT}
 
@@ -54,6 +59,8 @@ Optional overrides:
   HOST_TERM=xterm-kitty
   HOST_COLORTERM=truecolor
   HOST_TERMINFO_DIR=$HOME/.terminfo
+  CONTAINER_EXEC_USER=node
+  CONTAINER_EXEC_HOME=/home/node
   PODMAN_NETWORK=slirp4netns:allow_host_loopback=true
   HTTP_PROXY_URL=http://host.containers.internal:50834
   ALL_PROXY_URL=socks5h://host.containers.internal:50834
@@ -204,6 +211,7 @@ run_container() {
     -d
     --name "${CONTAINER_NAME}"
     --restart unless-stopped
+    --userns keep-id
     -e "TZ=${TZ_NAME}"
     -e "HTTP_PROXY=${HTTP_PROXY_URL}"
     -e "HTTPS_PROXY=${HTTP_PROXY_URL}"
@@ -217,7 +225,8 @@ run_container() {
     -e "HOST_COLORTERM=${HOST_COLORTERM}"
     -e "CONTAINER_TERMINFO_DIR=${CONTAINER_TERMINFO_DIR}"
     -v "${WORKSPACE_DIR}:/workspace"
-    -v "${STATE_DIR}:/state"
+    -v "${STATE_DIR}/.claude:${CONTAINER_EXEC_HOME}/.claude"
+    -v "${STATE_DIR}/.claude.json:${CONTAINER_EXEC_HOME}/.claude.json"
   )
 
   if [[ -n "${host_terminfo_dir}" ]]; then
@@ -254,7 +263,10 @@ exec_in_container() {
   local -a exec_args=(
     exec
     -it
+    --user "${CONTAINER_EXEC_USER}"
     -w "${container_workdir}"
+    -e "HOME=${CONTAINER_EXEC_HOME}"
+    -e "USER=${CONTAINER_EXEC_USER}"
     -e "TERM=${selected_term}"
   )
 

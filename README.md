@@ -6,7 +6,7 @@ Defaults:
 - Base image: Debian Trixie via `node:22-trixie-slim`
 - Time zone: `America/Los_Angeles`
 - Default workspace on host: `$HOME/code`
-- Claude state on host: `$HOME/.local/share/claude-dev`
+- Claude state on host: `$HOME/.local/share/lemon`
 - Workspace in container: `/workspace`
 - Proxy target: `host.containers.internal:50834`
 
@@ -81,9 +81,11 @@ podman exec -it claude-dev bash
 Notes:
 - By default the container mounts `$HOME/code` at `/workspace`.
 - To use another repo or a bigger shared tree, override `WORKSPACE_DIR`.
-- Claude auth state is persisted under `$HOME/.local/share/claude-dev`.
+- Claude auth state is persisted under `$HOME/.local/share/lemon`.
 - `shell` and `claude` pass through `TERM` and `COLORTERM`. If your terminal uses a custom terminfo directory such as `~/.terminfo`, `claude.sh run` mounts it into the container automatically so TUIs can render the same palette and capabilities.
 - If the running container does not support the exact host `TERM`, the wrapper falls back to `xterm-256color` instead of leaving users on a broken custom terminal entry.
+- Interactive launches run as the container's `node` user with `HOME=/home/node`, and Claude state is bind-mounted directly into that home so Claude is not running as `root`.
+- The container runs with `--userns keep-id` so the `node` user can write the host-mounted workspace and Claude state under rootless Podman.
 - The shared access is at the Podman engine level, not a special container feature.
 - If all users use your Podman socket, they all see and control the same `claude-dev` container.
 - `build` and `up` use the proxy settings from `claude.sh` for the `npm install` step inside the image build.
