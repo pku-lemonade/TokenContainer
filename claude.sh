@@ -1,30 +1,35 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+SCRIPT_PATH="${BASH_SOURCE[0]}"
+while [[ -L "${SCRIPT_PATH}" ]]; do
+  SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "${SCRIPT_PATH}")" && pwd)
+  SCRIPT_PATH=$(readlink "${SCRIPT_PATH}")
+  [[ "${SCRIPT_PATH}" != /* ]] && SCRIPT_PATH="${SCRIPT_DIR}/${SCRIPT_PATH}"
+done
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "${SCRIPT_PATH}")" && pwd)
 
-IMAGE_NAME=${IMAGE_NAME:-claude-dev}
-CONTAINER_NAME=${CONTAINER_NAME:-claude-dev}
-WORKSPACE_DIR=${WORKSPACE_DIR:-${HOME}/code}
-DEFAULT_STATE_DIR=${HOME}/.local/share/lemon
-STATE_DIR=${STATE_DIR:-${DEFAULT_STATE_DIR}}
-SHARED_SOCKET_DIR=${SHARED_SOCKET_DIR:-/var/tmp/podman-${USER}}
-SHARED_SOCKET_PATH=${SHARED_SOCKET_PATH:-${SHARED_SOCKET_DIR}/podman.sock}
-SYSTEMD_SOCKET_OVERRIDE_DIR=${SYSTEMD_SOCKET_OVERRIDE_DIR:-${HOME}/.config/systemd/user/podman.socket.d}
-SYSTEMD_SOCKET_OVERRIDE_PATH=${SYSTEMD_SOCKET_OVERRIDE_PATH:-${SYSTEMD_SOCKET_OVERRIDE_DIR}/override.conf}
-TZ_NAME=${TZ_NAME:-America/Los_Angeles}
-HOST_TERM=${HOST_TERM:-${TERM:-xterm-256color}}
-HOST_COLORTERM=${HOST_COLORTERM:-${COLORTERM:-}}
-HOST_TERMINFO_DIR=${HOST_TERMINFO_DIR:-}
-CONTAINER_TERMINFO_DIR=${CONTAINER_TERMINFO_DIR:-/root/.terminfo-host}
-CONTAINER_EXEC_USER=${CONTAINER_EXEC_USER:-node}
-CONTAINER_EXEC_HOME=${CONTAINER_EXEC_HOME:-/home/node}
-PROXY_HOST=${PROXY_HOST:-host.containers.internal}
-PROXY_PORT=${PROXY_PORT:-50834}
-HTTP_PROXY_URL=${HTTP_PROXY_URL:-http://${PROXY_HOST}:${PROXY_PORT}}
-ALL_PROXY_URL=${ALL_PROXY_URL:-socks5h://${PROXY_HOST}:${PROXY_PORT}}
-NO_PROXY_LIST=${NO_PROXY_LIST:-127.0.0.1,localhost,.local}
-CLAUDE_CODE_VERSION=${CLAUDE_CODE_VERSION:-latest}
+DEFAULT_CONFIG_PATH="${SCRIPT_DIR}/lemon.defaults.conf"
+SYSTEM_CONFIG_PATH=${LEMON_SYSTEM_CONFIG_PATH:-/etc/lemon.conf}
+LOCAL_CONFIG_PATH=${LEMON_CONFIG_PATH:-${SCRIPT_DIR}/lemon.conf}
+
+if [[ ! -r "${DEFAULT_CONFIG_PATH}" ]]; then
+  printf 'Default config not found: %s\n' "${DEFAULT_CONFIG_PATH}" >&2
+  exit 1
+fi
+
+ # shellcheck disable=SC1090
+source "${DEFAULT_CONFIG_PATH}"
+
+if [[ -r "${SYSTEM_CONFIG_PATH}" ]]; then
+  # shellcheck disable=SC1090
+  source "${SYSTEM_CONFIG_PATH}"
+fi
+
+if [[ -r "${LOCAL_CONFIG_PATH}" ]]; then
+  # shellcheck disable=SC1090
+  source "${LOCAL_CONFIG_PATH}"
+fi
 
 usage() {
   cat <<EOF
@@ -36,34 +41,23 @@ Usage:
   ./claude.sh shell
   ./claude.sh claude [args...]
   ./claude.sh status
+  ./claude.sh ps
   ./claude.sh logs
   ./claude.sh stop
   ./claude.sh share-setup
   ./claude.sh share-info
 
 Defaults:
-  IMAGE_NAME=${IMAGE_NAME}
-  CONTAINER_NAME=${CONTAINER_NAME}
   WORKSPACE_DIR=${WORKSPACE_DIR}
   STATE_DIR=${STATE_DIR}
   SHARED_SOCKET_PATH=${SHARED_SOCKET_PATH}
-  TZ_NAME=${TZ_NAME}
-  HOST_TERM=${HOST_TERM}
-  HOST_COLORTERM=${HOST_COLORTERM}
-  CONTAINER_EXEC_USER=${CONTAINER_EXEC_USER}
-  CONTAINER_EXEC_HOME=${CONTAINER_EXEC_HOME}
-  PROXY_HOST=${PROXY_HOST}
-  PROXY_PORT=${PROXY_PORT}
+  SHARED_SOCKET_GROUP=${SHARED_SOCKET_GROUP}
+  PODMAN_SERVICE_URL=${PODMAN_SERVICE_URL}
 
-Optional overrides:
-  HOST_TERM=xterm-kitty
-  HOST_COLORTERM=truecolor
-  HOST_TERMINFO_DIR=$HOME/.terminfo
-  CONTAINER_EXEC_USER=node
-  CONTAINER_EXEC_HOME=/home/node
-  PODMAN_NETWORK=slirp4netns:allow_host_loopback=true
-  HTTP_PROXY_URL=http://host.containers.internal:50834
-  ALL_PROXY_URL=socks5h://host.containers.internal:50834
+Config files:
+  ${DEFAULT_CONFIG_PATH}
+  ${SYSTEM_CONFIG_PATH}
+  ${LOCAL_CONFIG_PATH}
 EOF
 }
 
@@ -71,6 +65,30 @@ require_cmd() {
   if ! command -v "$1" >/dev/null 2>&1; then
     printf 'Required command not found: %s\n' "$1" >&2
     exit 1
+  fi
+}
+
+podman_cmd() {
+  require_cmd podman
+
+  local -a podman_args=()
+  if [[ -n "${PODMAN_SERVICE_URL}" ]]; then
+    podman_args+=(--url "${PODMAN_SERVICE_URL}")
+  fi
+
+  podman "${podman_args[@]}" "$@"
+}
+
+current_podman_target() {
+  if [[ -n "${PODMAN_SERVICE_URL}" ]]; then
+    printf '%s\n' "${PODMAN_SERVICE_URL}"
+    return 0
+  fi
+
+  local socket_path=""
+  socket_path=$(podman info --format '{{.Host.RemoteSocket.Path}}' 2>/dev/null || true)
+  if [[ -n "${socket_path}" ]]; then
+    printf 'unix://%s\n' "${socket_path}"
   fi
 }
 
@@ -86,15 +104,51 @@ restore_tty_state() {
 
 restore_terminal_input_modes() {
   if [[ -t 1 ]]; then
-    # Restore kitty keyboard protocol state if the child forgot to pop it.
+    # Restore kitty keyboard mode to the previous stack entry.
     printf '\033[<u'
     # Reset xterm modified-key resources to their initial values.
     printf '\033[>m'
   fi
 }
 
+append_host_git_config_env() {
+  local -n exec_args_ref=$1
+
+  case "${INJECT_HOST_GIT_CONFIG}" in
+    1|true|TRUE|yes|YES|on|ON) ;;
+    *) return 0 ;;
+  esac
+
+  if ! command -v git >/dev/null 2>&1; then
+    return 0
+  fi
+
+  exec_args_ref+=(
+    -e "GIT_CONFIG_GLOBAL=/dev/null"
+    -e "GIT_CONFIG_NOSYSTEM=1"
+  )
+
+  local index=0
+  local entry=""
+  while IFS= read -r -d '' entry; do
+    local key="${entry%%$'\n'*}"
+    local value="${entry#*$'\n'}"
+
+    if [[ "${key}" == "${value}" ]]; then
+      continue
+    fi
+
+    exec_args_ref+=(
+      -e "GIT_CONFIG_KEY_${index}=${key}"
+      -e "GIT_CONFIG_VALUE_${index}=${value}"
+    )
+    index=$((index + 1))
+  done < <(git config --global --null --list 2>/dev/null || true)
+
+  exec_args_ref+=(-e "GIT_CONFIG_COUNT=${index}")
+}
+
 build_image() {
-  require_cmd podman
   local -a build_args=(
     build
     --http-proxy=false
@@ -120,7 +174,7 @@ build_image() {
     "${SCRIPT_DIR}"
   )
 
-  podman "${build_args[@]}"
+  podman_cmd "${build_args[@]}"
 }
 
 resolve_host_terminfo_dir() {
@@ -145,10 +199,16 @@ resolve_host_terminfo_dir() {
 
 resolve_container_workdir() {
   local workspace_host_dir=""
-  workspace_host_dir=$(cd "${WORKSPACE_DIR}" && pwd -P)
+  if ! workspace_host_dir=$(cd "${WORKSPACE_DIR}" && pwd -P 2>/dev/null); then
+    printf '%s\n' "/workspace"
+    return 0
+  fi
 
   local host_cwd=""
-  host_cwd=$(pwd -P)
+  if ! host_cwd=$(cd "$(pwd)" && pwd -P 2>/dev/null); then
+    printf '%s\n' "/workspace"
+    return 0
+  fi
 
   if [[ "${host_cwd}" == "${workspace_host_dir}" ]]; then
     printf '%s\n' "/workspace"
@@ -182,7 +242,7 @@ container_supports_term() {
     'infocmp "$TERM" >/dev/null 2>&1'
   )
 
-  podman "${probe_args[@]}" >/dev/null 2>&1
+  podman_cmd "${probe_args[@]}" >/dev/null 2>&1
 }
 
 select_exec_term() {
@@ -212,8 +272,6 @@ up_container() {
 }
 
 run_container() {
-  require_cmd podman
-
   if [[ ! -d "${WORKSPACE_DIR}" ]]; then
     printf 'Workspace directory not found: %s\n' "${WORKSPACE_DIR}" >&2
     exit 1
@@ -229,8 +287,16 @@ run_container() {
     run
     -d
     --name "${CONTAINER_NAME}"
+    --replace
     --restart unless-stopped
     --userns keep-id
+  )
+
+  if [[ -n "${PODMAN_NETWORK:-}" ]]; then
+    run_args+=(--network "${PODMAN_NETWORK}")
+  fi
+
+  run_args+=(
     -e "TZ=${TZ_NAME}"
     -e "HTTP_PROXY=${HTTP_PROXY_URL}"
     -e "HTTPS_PROXY=${HTTP_PROXY_URL}"
@@ -257,16 +323,30 @@ run_container() {
     sleep infinity
   )
 
-  if [[ -n "${PODMAN_NETWORK:-}" ]]; then
-    run_args=(run -d --name "${CONTAINER_NAME}" --restart unless-stopped --network "${PODMAN_NETWORK}" "${run_args[@]:6}")
+  podman_cmd "${run_args[@]}"
+}
+
+require_running_container() {
+  local inspect_output=""
+  if ! inspect_output=$(podman_cmd inspect --format '{{.State.Status}}' "${CONTAINER_NAME}" 2>&1); then
+    printf '%s\n' "${inspect_output}" >&2
+    local podman_target=""
+    podman_target=$(current_podman_target || true)
+    if [[ -n "${podman_target}" ]]; then
+      printf 'Current Podman target: %s\n' "${podman_target}" >&2
+    fi
+    printf 'Unable to inspect container "%s". Verify lemon is talking to the expected Podman service.\n' "${CONTAINER_NAME}" >&2
+    exit 1
   fi
 
-  podman rm -f "${CONTAINER_NAME}" >/dev/null 2>&1 || true
-  podman "${run_args[@]}"
+  if [[ "${inspect_output}" != "running" ]]; then
+    printf 'Container "%s" is %s. Start it with: %s run\n' "${CONTAINER_NAME}" "${inspect_output}" "${0##*/}" >&2
+    exit 1
+  fi
 }
 
 exec_in_container() {
-  require_cmd podman
+  require_running_container
 
   local host_terminfo_dir=""
   host_terminfo_dir=$(resolve_host_terminfo_dir || true)
@@ -297,16 +377,31 @@ exec_in_container() {
     exec_args+=(-e "TERMINFO_DIRS=${selected_terminfo_dirs}")
   fi
 
+  append_host_git_config_env exec_args
+
   exec_args+=("${CONTAINER_NAME}" "$@")
 
   local tty_state=""
   tty_state=$(capture_tty_state)
+  local cleanup_done=0
+  cleanup_exec_terminal() {
+    if [[ "${cleanup_done}" -eq 1 ]]; then
+      return 0
+    fi
+    cleanup_done=1
+    restore_terminal_input_modes
+    restore_tty_state "${tty_state}"
+  }
+  trap cleanup_exec_terminal RETURN
 
-  podman "${exec_args[@]}"
-  local exit_code=$?
+  local exit_code=0
+  set +e
+  podman_cmd "${exec_args[@]}"
+  exit_code=$?
+  set -e
 
-  restore_terminal_input_modes
-  restore_tty_state "${tty_state}"
+  trap - RETURN
+  cleanup_exec_terminal
 
   return "${exit_code}"
 }
@@ -316,22 +411,28 @@ container_shell() {
 }
 
 run_claude() {
-  exec_in_container claude "$@"
+  exec_in_container claude --dangerously-skip-permissions "$@"
 }
 
 show_status() {
-  require_cmd podman
-  podman ps -a --filter "name=^${CONTAINER_NAME}$"
+  podman_cmd ps -a --filter "name=^${CONTAINER_NAME}$"
+}
+
+show_claude_processes() {
+  require_running_container
+  require_cmd python3
+  python3 "${SCRIPT_DIR}/lemon_ps.py" \
+    --container-name "${CONTAINER_NAME}" \
+    --container-exec-user "${CONTAINER_EXEC_USER}" \
+    --podman-service-url "${PODMAN_SERVICE_URL}"
 }
 
 show_logs() {
-  require_cmd podman
-  podman logs "${CONTAINER_NAME}"
+  podman_cmd logs "${CONTAINER_NAME}"
 }
 
 stop_container() {
-  require_cmd podman
-  podman stop "${CONTAINER_NAME}"
+  podman_cmd stop "${CONTAINER_NAME}"
 }
 
 share_setup() {
@@ -340,13 +441,35 @@ share_setup() {
   mkdir -p "${SHARED_SOCKET_DIR}"
   chmod 755 "${SHARED_SOCKET_DIR}"
   mkdir -p "${SYSTEMD_SOCKET_OVERRIDE_DIR}"
-  cp "${SCRIPT_DIR}/podman.socket.override.conf" "${SYSTEMD_SOCKET_OVERRIDE_PATH}"
+
+  {
+    printf '[Socket]\n'
+    printf 'ListenStream=\n'
+    printf 'ListenStream=%s\n' "${SHARED_SOCKET_PATH}"
+    if [[ -n "${SHARED_SOCKET_GROUP}" ]]; then
+      printf 'SocketMode=0660\n'
+    else
+      printf 'SocketMode=0666\n'
+    fi
+  } > "${SYSTEMD_SOCKET_OVERRIDE_PATH}"
+
+  if [[ -n "${SHARED_SOCKET_GROUP}" ]]; then
+    require_cmd setfacl
+    setfacl -m "g:${SHARED_SOCKET_GROUP}:rx,d:g:${SHARED_SOCKET_GROUP}:rwX" "${SHARED_SOCKET_DIR}"
+  fi
 
   systemctl --user daemon-reload
   systemctl --user enable --now podman.socket
   systemctl --user restart podman.socket
 
+  if [[ -n "${SHARED_SOCKET_GROUP}" && -S "${SHARED_SOCKET_PATH}" ]]; then
+    setfacl -m "g:${SHARED_SOCKET_GROUP}:rw" "${SHARED_SOCKET_PATH}"
+  fi
+
   printf 'Shared Podman socket enabled at: %s\n' "${SHARED_SOCKET_PATH}"
+  if [[ -n "${SHARED_SOCKET_GROUP}" ]]; then
+    printf 'Socket access is restricted via ACL to group: %s\n' "${SHARED_SOCKET_GROUP}"
+  fi
   printf 'If you want the socket to survive logout, also run:\n'
   printf '  sudo loginctl enable-linger %s\n' "${USER}"
 }
@@ -359,7 +482,10 @@ Your shared socket:
 Other local users can connect with:
   podman system connection add --default shared-${USER} unix://${SHARED_SOCKET_PATH}
   podman ps
-  podman exec -it ${CONTAINER_NAME} bash
+  podman exec -it ${CONTAINER_NAME} claude
+
+Or lemon can target the socket directly without changing their default Podman connection:
+  PODMAN_SERVICE_URL=unix://${SHARED_SOCKET_PATH} lemon
 EOF
 }
 
@@ -385,6 +511,9 @@ case "${1:-}" in
     ;;
   status)
     show_status
+    ;;
+  ps)
+    show_claude_processes
     ;;
   logs)
     show_logs

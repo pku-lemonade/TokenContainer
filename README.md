@@ -1,120 +1,90 @@
-# Claude Container
+# Lemon
 
-This is a small Podman setup for running Claude Code against a mounted workspace.
+Lemon runs Claude Code inside a shared Podman container with a mounted workspace.
 
-Defaults:
-- Base image: Debian Trixie via `node:22-trixie-slim`
-- Time zone: `America/Los_Angeles`
-- Default workspace on host: `$HOME/code`
-- Claude state on host: `$HOME/.local/share/lemon`
-- Workspace in container: `/workspace`
-- Proxy target: `host.containers.internal:50834`
+## User
 
-Quick start:
-
-```sh
-cd ~/code/claude-dev-container
-./claude.sh up
-./claude.sh
-```
-
-System-wide install:
+Install the command once:
 
 ```sh
 cd ~/code/claude-dev-container
 sudo ./install-system.sh
-lemon
 ```
 
-What `claude.sh` does:
-- With no subcommand, it forwards arguments straight to `claude`, so `./claude.sh --help` behaves like `claude --help`.
-- When you launch it from somewhere under the mounted host workspace, it enters the matching subdirectory inside `/workspace`.
-- `up`: builds the image, then replaces and starts the `claude-dev` container.
-- `build`: only builds the image.
-- `run`: only replaces and starts the container.
-- `shell`: opens a bash shell in the running container while preserving your host terminal color settings.
-- `claude`: launches Claude Code in the running container with the same terminal settings.
-- `share-setup`: configures your user Podman socket for other local users on Linux with systemd.
-- `share-info`: prints the exact `podman system connection add ...` command for other users.
+Normal use:
 
-System-wide command:
-- `install-system.sh` installs the tool as `lemon` in `/usr/local/bin` and its files in `/usr/local/share/lemon`.
-- `uninstall-system.sh` removes that system-wide install.
+```sh
+lemon
+lemon --help
+lemon -r
+lemon -c
+```
 
-What `claude.sh` does not do:
-- It does not install Podman.
-- It does not make your host files globally shared by itself.
-- It does not run `sudo loginctl enable-linger "$USER"` for you.
-- It does not help on non-systemd hosts for the shared-socket part.
+What it does by default:
+- Launches Claude inside the running `claude-dev` container.
+- Starts in the matching `/workspace/...` subdirectory when your host cwd is under the mounted workspace.
+- Runs Claude as container user `node`, with Claude state at `/home/node/.claude`.
+- Passes through normal Claude CLI flags.
+- Adds `--dangerously-skip-permissions` to every Claude launch.
 
-Exact steps:
-1. Build and start the container:
+Useful commands:
+
+```sh
+lemon status
+lemon ps
+lemon shell
+lemon logs
+lemon stop
+```
+
+Session recovery:
+- `lemon -r` opens Claude's built-in resume picker for persisted sessions.
+- `lemon -c` continues the most recent conversation in the current directory.
+- `lemon ps` shows live Claude sessions with exact `sessionId`, last activity, title/prompt, and cwd.
+
+## Admin / Config
+
+Initial setup on the owner machine:
 
 ```sh
 cd ~/code/claude-dev-container
 ./claude.sh up
-```
-
-2. Log in to Claude yourself:
-
-```sh
-./claude.sh
-```
-
-3. If you want other local users to use the same Podman engine and the same container, set up the shared socket:
-
-```sh
-./claude.sh share-setup
+sudo ./install-system.sh
+sudo ./setup-shared-access.sh feiyang
+SHARED_SOCKET_GROUP=claude ./claude.sh share-setup
 sudo loginctl enable-linger "$USER"
-./claude.sh share-info
 ```
 
-4. Give the printed `podman system connection add ...` command to the other users.
+What that sets up:
+- Image and container: `claude-dev`
+- Host workspace: `/home/<owner>/code`
+- Host Claude state: `/home/<owner>/.local/share/lemon`
+- Shared Podman socket: `/var/tmp/podman-<owner>/podman.sock`
+- Shared local group: `claude`
 
-5. They connect to your Podman socket and then can use the same running container:
+How shared users access it:
+- They do not need `podman system connection add`.
+- They do not need their own container.
+- They do need to be added to group `claude`.
+- After being added to the group, they need a new login session, or `newgrp claude`.
 
-```sh
-podman ps
-podman exec -it claude-dev bash
-```
+Config files, in load order:
+1. [`lemon.defaults.conf`](/home/youwei/code/claude-dev-container/lemon.defaults.conf)
+2. `/etc/lemon.conf`
+3. `lemon.conf` next to the installed script
+
+The intended model is:
+- Keep common defaults in [`lemon.defaults.conf`](/home/youwei/code/claude-dev-container/lemon.defaults.conf).
+- Let the installed `lemon.conf` pin machine-specific values such as `PODMAN_SERVICE_URL`, `WORKSPACE_DIR`, and `STATE_DIR`.
+- Avoid per-user environment injection unless you explicitly want it.
+
+Relevant scripts:
+- [`claude.sh`](/home/youwei/code/claude-dev-container/claude.sh): main wrapper used both locally and when installed as `lemon`
+- [`lemon_ps.py`](/home/youwei/code/claude-dev-container/lemon_ps.py): helper for `lemon ps`
+- [`install-system.sh`](/home/youwei/code/claude-dev-container/install-system.sh): installs `lemon` into `/usr/local/bin`
+- [`setup-shared-access.sh`](/home/youwei/code/claude-dev-container/setup-shared-access.sh): creates the shared group and fixes workspace permissions
 
 Notes:
-- By default the container mounts `$HOME/code` at `/workspace`.
-- To use another repo or a bigger shared tree, override `WORKSPACE_DIR`.
-- Claude auth state is persisted under `$HOME/.local/share/lemon`.
-- `shell` and `claude` pass through `TERM` and `COLORTERM`. If your terminal uses a custom terminfo directory such as `~/.terminfo`, `claude.sh run` mounts it into the container automatically so TUIs can render the same palette and capabilities.
-- If the running container does not support the exact host `TERM`, the wrapper falls back to `xterm-256color` instead of leaving users on a broken custom terminal entry.
-- Interactive launches run as the container's `node` user with `HOME=/home/node`, and Claude state is bind-mounted directly into that home so Claude is not running as `root`.
-- The container runs with `--userns keep-id` so the `node` user can write the host-mounted workspace and Claude state under rootless Podman.
-- The shared access is at the Podman engine level, not a special container feature.
-- If all users use your Podman socket, they all see and control the same `claude-dev` container.
-- `build` and `up` use the proxy settings from `claude.sh` for the `npm install` step inside the image build.
-- If your Clash port is not `50834`, override it:
-
-```sh
-PROXY_PORT=7890 ./claude.sh up
-```
-
-- If your proxy is HTTP-only, override both URLs:
-
-```sh
-HTTP_PROXY_URL=http://host.containers.internal:50834 \
-ALL_PROXY_URL=http://host.containers.internal:50834 \
-./claude.sh up
-```
-
-- On Linux rootless Podman, if the proxy only listens on host loopback, add:
-
-```sh
-PODMAN_NETWORK=slirp4netns:allow_host_loopback=true ./claude.sh up
-```
-
-This applies to both `podman build` and `podman run`.
-
-- To mount a different project:
-
-```sh
-WORKSPACE_DIR=$HOME/code/some-other-repo ./claude.sh up
-```
-
-- Even before you make `$HOME/code` directly host-shared, users connecting through your Podman service can still work with the bind-mounted files from inside the container using your permissions.
+- The current shared model is one container, one Claude state, many local users.
+- Git config injection is off by default. Enable it with `INJECT_HOST_GIT_CONFIG=true` if you want the caller's host `git config --global` to be injected into that session.
+- Socket access is restricted with ACLs on the shared socket path. This is used instead of `SocketGroup=` because the rootless user socket could not chown the socket group on this machine.
