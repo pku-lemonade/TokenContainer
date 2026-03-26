@@ -1,4 +1,4 @@
-FROM node:trixie
+FROM node:22-trixie
 
 ARG TZ=America/Los_Angeles
 ARG CLAUDE_CODE_VERSION=latest
@@ -12,11 +12,11 @@ ARG all_proxy
 ARG no_proxy
 
 ENV DEBIAN_FRONTEND=noninteractive \
+    LANG=C.UTF-8 \
     TZ="${TZ}" \
     SHELL=/bin/bash
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    bash \
+RUN apt-get -o Acquire::Retries=5 update && apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
     build-essential \
     ca-certificates \
     cmake \
@@ -39,19 +39,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
  && dpkg-reconfigure -f noninteractive tzdata \
  && rm -rf /var/lib/apt/lists/*
 
+RUN pip install --no-cache-dir --break-system-packages langfuse "httpx[socks]"
+
 RUN mkdir -p /workspace /home/node/.claude \
  && touch /home/node/.claude.json \
  && chown -R node:node /home/node
 
-RUN HTTP_PROXY="${HTTP_PROXY}" \
-    HTTPS_PROXY="${HTTPS_PROXY}" \
-    ALL_PROXY="${ALL_PROXY}" \
-    NO_PROXY="${NO_PROXY}" \
-    http_proxy="${http_proxy}" \
-    https_proxy="${https_proxy}" \
-    all_proxy="${all_proxy}" \
-    no_proxy="${no_proxy}" \
-    npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
+RUN npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
  && claude --version
 
 WORKDIR /workspace
