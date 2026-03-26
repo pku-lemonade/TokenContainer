@@ -74,6 +74,25 @@ require_cmd() {
   fi
 }
 
+capture_tty_state() {
+  stty -g 2>/dev/null || true
+}
+
+restore_tty_state() {
+  local tty_state="${1:-}"
+  [[ -n "${tty_state}" ]] || return 0
+  stty "${tty_state}" 2>/dev/null || stty sane 2>/dev/null || true
+}
+
+restore_terminal_input_modes() {
+  if [[ -t 1 ]]; then
+    # Restore kitty keyboard protocol state if the child forgot to pop it.
+    printf '\033[<u'
+    # Reset xterm modified-key resources to their initial values.
+    printf '\033[>m'
+  fi
+}
+
 build_image() {
   require_cmd podman
   local -a build_args=(
@@ -279,7 +298,17 @@ exec_in_container() {
   fi
 
   exec_args+=("${CONTAINER_NAME}" "$@")
+
+  local tty_state=""
+  tty_state=$(capture_tty_state)
+
   podman "${exec_args[@]}"
+  local exit_code=$?
+
+  restore_terminal_input_modes
+  restore_tty_state "${tty_state}"
+
+  return "${exit_code}"
 }
 
 container_shell() {
