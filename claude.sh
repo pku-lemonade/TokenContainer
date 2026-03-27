@@ -42,6 +42,7 @@ Usage:
   ./claude.sh claude [args...]
   ./claude.sh status
   ./claude.sh ps
+  ./claude.sh kill <session-id|pid>
   ./claude.sh logs
   ./claude.sh stop
   ./claude.sh share-setup
@@ -104,9 +105,12 @@ restore_tty_state() {
 
 restore_terminal_input_modes() {
   if [[ -t 1 ]]; then
-    # Restore kitty keyboard mode to the previous stack entry.
-    printf '\033[<u'
-    # Reset xterm modified-key resources to their initial values.
+    # Drain the entire kitty keyboard protocol stack in one operation.
+    # The numeric parameter pops up to N entries; an empty stack is a no-op.
+    printf '\033[<99u'
+    # Reset xterm key-format and modified-key resources to their initial
+    # values.
+    printf '\033[>f'
     printf '\033[>m'
   fi
 }
@@ -161,7 +165,6 @@ build_image() {
   build_args+=(
     --file "${SCRIPT_DIR}/Dockerfile"
     --build-arg "TZ=${TZ_NAME}"
-    --build-arg "CLAUDE_CODE_VERSION=${CLAUDE_CODE_VERSION}"
     --build-arg "HTTP_PROXY=${HTTP_PROXY_URL}"
     --build-arg "HTTPS_PROXY=${HTTP_PROXY_URL}"
     --build-arg "ALL_PROXY=${ALL_PROXY_URL}"
@@ -346,6 +349,12 @@ require_running_container() {
 }
 
 exec_in_container() {
+  local use_noalt=0
+  if [[ "${1:-}" == "--noalt" ]]; then
+    use_noalt=1
+    shift
+  fi
+
   require_running_container
 
   local host_terminfo_dir=""
@@ -358,6 +367,15 @@ exec_in_container() {
   mapfile -t term_settings < <(select_exec_term "${host_terminfo_dir}")
   selected_term="${term_settings[0]}"
   selected_terminfo_dirs="${term_settings[1]:-}"
+
+  if [[ "${use_noalt}" -eq 1 ]]; then
+    local noalt_term="${selected_term}-noalt"
+    if container_supports_term "${noalt_term}" "${selected_terminfo_dirs}"; then
+      selected_term="${noalt_term}"
+    elif container_supports_term "xterm-256color-noalt"; then
+      selected_term="xterm-256color-noalt"
+    fi
+  fi
 
   local -a exec_args=(
     exec
@@ -411,7 +429,7 @@ container_shell() {
 }
 
 run_claude() {
-  exec_in_container claude --dangerously-skip-permissions "$@"
+  exec_in_container --noalt claude --dangerously-skip-permissions "$@"
 }
 
 show_status() {
@@ -421,10 +439,25 @@ show_status() {
 show_claude_processes() {
   require_running_container
   require_cmd python3
-  python3 "${SCRIPT_DIR}/lemon_ps.py" \
+  python3 "${SCRIPT_DIR}/lemon_sessions.py" \
     --container-name "${CONTAINER_NAME}" \
     --container-exec-user "${CONTAINER_EXEC_USER}" \
-    --podman-service-url "${PODMAN_SERVICE_URL}"
+    --podman-service-url "${PODMAN_SERVICE_URL}" \
+    ps
+}
+
+kill_claude_session() {
+  require_running_container
+  require_cmd python3
+  if [[ $# -lt 1 ]]; then
+    printf 'Usage: %s kill <session-id|pid> [--force]\n' "${0##*/}" >&2
+    exit 1
+  fi
+  python3 "${SCRIPT_DIR}/lemon_sessions.py" \
+    --container-name "${CONTAINER_NAME}" \
+    --container-exec-user "${CONTAINER_EXEC_USER}" \
+    --podman-service-url "${PODMAN_SERVICE_URL}" \
+    kill "$@"
 }
 
 show_logs() {
@@ -514,6 +547,10 @@ case "${1:-}" in
     ;;
   ps)
     show_claude_processes
+    ;;
+  kill)
+    shift
+    kill_claude_session "$@"
     ;;
   logs)
     show_logs
