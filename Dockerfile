@@ -12,9 +12,11 @@ ENV PROXY_HOST=host.containers.internal \
     PROXY_PORT=50834 \
     NO_PROXY=127.0.0.1,localhost,.local,host.containers.internal
 
-ENV HTTP_PROXY=http://${PROXY_HOST}:${PROXY_PORT} \
-    HTTPS_PROXY=${HTTP_PROXY} \
-    ALL_PROXY=${HTTP_PROXY}
+ENV HTTP_PROXY=http://${PROXY_HOST}:${PROXY_PORT}
+
+ENV HTTPS_PROXY=${HTTP_PROXY}
+
+ENV ALL_PROXY=${HTTP_PROXY}
 
 ENV http_proxy=${HTTP_PROXY} \
     https_proxy=${HTTPS_PROXY} \
