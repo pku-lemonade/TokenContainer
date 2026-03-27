@@ -165,14 +165,6 @@ build_image() {
   build_args+=(
     --file "${SCRIPT_DIR}/Dockerfile"
     --build-arg "TZ=${TZ_NAME}"
-    --build-arg "HTTP_PROXY=${HTTP_PROXY_URL}"
-    --build-arg "HTTPS_PROXY=${HTTP_PROXY_URL}"
-    --build-arg "ALL_PROXY=${ALL_PROXY_URL}"
-    --build-arg "http_proxy=${HTTP_PROXY_URL}"
-    --build-arg "https_proxy=${HTTP_PROXY_URL}"
-    --build-arg "all_proxy=${ALL_PROXY_URL}"
-    --build-arg "NO_PROXY=${NO_PROXY_LIST}"
-    --build-arg "no_proxy=${NO_PROXY_LIST}"
     --tag "${IMAGE_NAME}"
     "${SCRIPT_DIR}"
   )
@@ -301,14 +293,6 @@ run_container() {
 
   run_args+=(
     -e "TZ=${TZ_NAME}"
-    -e "HTTP_PROXY=${HTTP_PROXY_URL}"
-    -e "HTTPS_PROXY=${HTTP_PROXY_URL}"
-    -e "ALL_PROXY=${ALL_PROXY_URL}"
-    -e "http_proxy=${HTTP_PROXY_URL}"
-    -e "https_proxy=${HTTP_PROXY_URL}"
-    -e "all_proxy=${ALL_PROXY_URL}"
-    -e "NO_PROXY=${NO_PROXY_LIST}"
-    -e "no_proxy=${NO_PROXY_LIST}"
     -e "HOST_TERM=${HOST_TERM}"
     -e "HOST_COLORTERM=${HOST_COLORTERM}"
     -e "CONTAINER_TERMINFO_DIR=${CONTAINER_TERMINFO_DIR}"
