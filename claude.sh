@@ -273,7 +273,9 @@ run_container() {
   fi
 
   mkdir -p "${STATE_DIR}/.claude"
-  touch "${STATE_DIR}/.claude.json"
+  if [[ ! -e "${STATE_DIR}/.claude.json" || ! -s "${STATE_DIR}/.claude.json" ]]; then
+    printf '{}\n' > "${STATE_DIR}/.claude.json"
+  fi
 
   local host_terminfo_dir=""
   host_terminfo_dir=$(resolve_host_terminfo_dir || true)
