@@ -32,6 +32,7 @@ Useful commands:
 ```sh
 lemon status
 lemon ps
+lemon kill <session-id>
 lemon shell
 lemon logs
 lemon stop
@@ -41,6 +42,7 @@ Session recovery:
 - `lemon -r` opens Claude's built-in resume picker for persisted sessions.
 - `lemon -c` continues the most recent conversation in the current directory.
 - `lemon ps` shows live Claude sessions with exact `sessionId`, last activity, title/prompt, and cwd.
+- `lemon kill <session-id>` or `lemon kill <pid>` stops a live Claude process. Add `--force` to send `SIGKILL`.
 
 ## Admin / Config
 
@@ -80,7 +82,7 @@ The intended model is:
 
 Relevant scripts:
 - [`claude.sh`](/home/youwei/code/claude-dev-container/claude.sh): main wrapper used both locally and when installed as `lemon`
-- [`lemon_ps.py`](/home/youwei/code/claude-dev-container/lemon_ps.py): helper for `lemon ps`
+- [`lemon_sessions.py`](/home/youwei/code/claude-dev-container/lemon_sessions.py): helper for `lemon ps` and `lemon kill`
 - [`install-system.sh`](/home/youwei/code/claude-dev-container/install-system.sh): installs `lemon` into `/usr/local/bin`
 - [`setup-shared-access.sh`](/home/youwei/code/claude-dev-container/setup-shared-access.sh): creates the shared group and fixes workspace permissions
 

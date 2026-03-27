@@ -48,7 +48,7 @@ fi
 
 install -d -m 755 "${INSTALL_ROOT}" "${BIN_DIR}"
 install -m 755 "${SCRIPT_DIR}/claude.sh" "${INSTALL_ROOT}/${COMMAND_NAME}"
-install -m 755 "${SCRIPT_DIR}/lemon_ps.py" "${INSTALL_ROOT}/lemon_ps.py"
+install -m 755 "${SCRIPT_DIR}/lemon_sessions.py" "${INSTALL_ROOT}/lemon_sessions.py"
 install -m 644 "${SCRIPT_DIR}/lemon.defaults.conf" "${INSTALL_ROOT}/lemon.defaults.conf"
 install -m 644 "${SCRIPT_DIR}/Dockerfile" "${INSTALL_ROOT}/Dockerfile"
 install -m 644 "${SCRIPT_DIR}/README.md" "${INSTALL_ROOT}/README.md"
