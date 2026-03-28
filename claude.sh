@@ -286,6 +286,7 @@ run_container() {
     --name "${CONTAINER_NAME}"
     --replace
     --restart unless-stopped
+    --http-proxy=false
     --userns keep-id
   )
 
@@ -429,6 +430,7 @@ show_claude_processes() {
     --container-name "${CONTAINER_NAME}" \
     --container-exec-user "${CONTAINER_EXEC_USER}" \
     --podman-service-url "${PODMAN_SERVICE_URL}" \
+    --host-claude-dir "${STATE_DIR}/.claude" \
     ps
 }
 
@@ -443,6 +445,7 @@ kill_claude_session() {
     --container-name "${CONTAINER_NAME}" \
     --container-exec-user "${CONTAINER_EXEC_USER}" \
     --podman-service-url "${PODMAN_SERVICE_URL}" \
+    --host-claude-dir "${STATE_DIR}/.claude" \
     kill "$@"
 }
 
@@ -452,6 +455,31 @@ show_logs() {
 
 stop_container() {
   podman_cmd stop "${CONTAINER_NAME}"
+}
+
+apply_shared_state_acls() {
+  [[ -n "${SHARED_SOCKET_GROUP}" ]] || return 0
+
+  require_cmd setfacl
+
+  mkdir -p "${STATE_DIR}/.claude"
+  if [[ ! -e "${STATE_DIR}/.claude.json" || ! -s "${STATE_DIR}/.claude.json" ]]; then
+    printf '{}\n' > "${STATE_DIR}/.claude.json"
+  fi
+
+  if [[ "${STATE_DIR}" == "${HOME}"/* ]]; then
+    local current="${STATE_DIR}"
+    while :; do
+      setfacl -m "g:${SHARED_SOCKET_GROUP}:x" "${current}"
+      [[ "${current}" == "${HOME}" ]] && break
+      current=$(dirname "${current}")
+    done
+  fi
+
+  setfacl -R -m "g:${SHARED_SOCKET_GROUP}:rX" "${STATE_DIR}"
+  while IFS= read -r -d '' dir; do
+    setfacl -m "d:g:${SHARED_SOCKET_GROUP}:rX" "${dir}"
+  done < <(find "${STATE_DIR}" -type d -print0)
 }
 
 share_setup() {
@@ -475,6 +503,7 @@ share_setup() {
   if [[ -n "${SHARED_SOCKET_GROUP}" ]]; then
     require_cmd setfacl
     setfacl -m "g:${SHARED_SOCKET_GROUP}:rx,d:g:${SHARED_SOCKET_GROUP}:rwX" "${SHARED_SOCKET_DIR}"
+    apply_shared_state_acls
   fi
 
   systemctl --user daemon-reload
@@ -488,6 +517,7 @@ share_setup() {
   printf 'Shared Podman socket enabled at: %s\n' "${SHARED_SOCKET_PATH}"
   if [[ -n "${SHARED_SOCKET_GROUP}" ]]; then
     printf 'Socket access is restricted via ACL to group: %s\n' "${SHARED_SOCKET_GROUP}"
+    printf 'Claude state is group-readable at: %s\n' "${STATE_DIR}"
   fi
   printf 'If you want the socket to survive logout, also run:\n'
   printf '  sudo loginctl enable-linger %s\n' "${USER}"

@@ -63,6 +63,7 @@ What that sets up:
 - Host Claude state: `/home/<owner>/.local/share/lemon`
 - Shared Podman socket: `/var/tmp/podman-<owner>/podman.sock`
 - Shared local group: `claude`
+- `share-setup` grants the shared group read access to the mounted Claude state under `STATE_DIR`
 
 How shared users access it:
 - They do not need `podman system connection add`.

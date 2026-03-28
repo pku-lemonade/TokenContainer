@@ -62,8 +62,6 @@ RUN curl -fsSL https://claude.ai/install.sh | bash \
 
 USER root
 
-RUN ln -sf /home/node/.local/bin/claude /usr/local/bin/claude
-
 RUN infocmp xterm-256color \
       | sed 's|smcup=[^,]*,||g; s|rmcup=[^,]*,||g; s|^xterm-256color|xterm-256color-noalt|' \
       | tic -x - \
