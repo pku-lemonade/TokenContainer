@@ -24,6 +24,7 @@ What it does by default:
 - Launches Claude inside the running `claude-dev` container.
 - Starts in the matching `/workspace/...` subdirectory when your host cwd is under the mounted workspace.
 - Runs Claude as container user `node`, with Claude state at `/home/node/.claude`.
+- Also bind-mounts `/data/share` at `/data/share` when that host directory exists.
 - Passes through normal Claude CLI flags.
 - Adds `--dangerously-skip-permissions` to every Claude launch.
 
@@ -95,6 +96,7 @@ The intended model is:
 - Keep common defaults in [`lemon.defaults.conf`](/home/youwei/code/claude-dev-container/lemon.defaults.conf).
 - Let the installed `lemon.conf` pin machine-specific values such as `PODMAN_SERVICE_URL`, `WORKSPACE_DIR`, and `STATE_DIR`.
 - Avoid per-user environment injection unless you explicitly want it.
+- Override the extra shared-data mount with `HOST_DATA_SHARE_DIR` and `CONTAINER_DATA_SHARE_DIR` if you do not want the default `/data/share:/data/share` bind.
 
 Relevant scripts:
 - [`claude.sh`](/home/youwei/code/claude-dev-container/claude.sh): main wrapper used both locally and when installed as `lemon`

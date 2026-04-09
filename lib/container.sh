@@ -6,7 +6,8 @@
 #             terminal.sh (resolve_host_terminfo_dir),
 #             git.sh (ensure_container_git_shared_access)
 # Globals read: IMAGE_NAME, CONTAINER_NAME, CONTAINER_EXEC_USER, CONTAINER_EXEC_HOME,
-#               WORKSPACE_DIR, STATE_DIR, SCRIPT_DIR, TZ_NAME, PODMAN_NETWORK,
+#               WORKSPACE_DIR, STATE_DIR, HOST_DATA_SHARE_DIR,
+#               CONTAINER_DATA_SHARE_DIR, SCRIPT_DIR, TZ_NAME, PODMAN_NETWORK,
 #               HOST_TERM, HOST_COLORTERM, CONTAINER_TERMINFO_DIR
 
 build_image() {
@@ -32,6 +33,11 @@ build_image() {
 run_container() {
   if [[ ! -d "${WORKSPACE_DIR}" ]]; then
     printf 'Workspace directory not found: %s\n' "${WORKSPACE_DIR}" >&2
+    exit 1
+  fi
+
+  if [[ -n "${HOST_DATA_SHARE_DIR:-}" && ! -d "${HOST_DATA_SHARE_DIR}" ]]; then
+    printf 'Shared data directory not found: %s\n' "${HOST_DATA_SHARE_DIR}" >&2
     exit 1
   fi
 
@@ -68,6 +74,10 @@ run_container() {
     -v "${STATE_DIR}/.claude:${CONTAINER_EXEC_HOME}/.claude"
     -v "${STATE_DIR}/.claude.json:${CONTAINER_EXEC_HOME}/.claude.json"
   )
+
+  if [[ -n "${HOST_DATA_SHARE_DIR:-}" ]]; then
+    run_args+=(-v "${HOST_DATA_SHARE_DIR}:${CONTAINER_DATA_SHARE_DIR}")
+  fi
 
   if [[ -n "${host_terminfo_dir}" ]]; then
     run_args+=(-v "${host_terminfo_dir}:${CONTAINER_TERMINFO_DIR}:ro")
