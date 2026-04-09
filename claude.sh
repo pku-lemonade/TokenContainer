@@ -87,6 +87,7 @@ show_claude_processes() {
   python3 "${SCRIPT_DIR}/lemon_sessions.py" \
     --container-name "${CONTAINER_NAME}" \
     --container-exec-user "${CONTAINER_EXEC_USER}" \
+    --container-exec-home "${CONTAINER_EXEC_HOME}" \
     --podman-service-url "${PODMAN_SERVICE_URL}" \
     --host-claude-dir "${STATE_DIR}/.claude" \
     ps
@@ -102,6 +103,7 @@ kill_claude_session() {
   python3 "${SCRIPT_DIR}/lemon_sessions.py" \
     --container-name "${CONTAINER_NAME}" \
     --container-exec-user "${CONTAINER_EXEC_USER}" \
+    --container-exec-home "${CONTAINER_EXEC_HOME}" \
     --podman-service-url "${PODMAN_SERVICE_URL}" \
     --host-claude-dir "${STATE_DIR}/.claude" \
     kill "$@"

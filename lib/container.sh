@@ -6,7 +6,7 @@
 #             terminal.sh (resolve_host_terminfo_dir),
 #             git.sh (ensure_container_git_shared_access)
 # Globals read: IMAGE_NAME, CONTAINER_NAME, CONTAINER_EXEC_USER, CONTAINER_EXEC_HOME,
-#               WORKSPACE_DIR, STATE_DIR, HOST_DATA_SHARE_DIR,
+#               WORKSPACE_DIR, CONTAINER_WORKSPACE_DIR, STATE_DIR, HOST_DATA_SHARE_DIR,
 #               CONTAINER_DATA_SHARE_DIR, SCRIPT_DIR, TZ_NAME, PODMAN_NETWORK,
 #               HOST_TERM, HOST_COLORTERM, CONTAINER_TERMINFO_DIR
 
@@ -70,7 +70,7 @@ run_container() {
     -e "HOST_TERM=${HOST_TERM}"
     -e "HOST_COLORTERM=${HOST_COLORTERM}"
     -e "CONTAINER_TERMINFO_DIR=${CONTAINER_TERMINFO_DIR}"
-    -v "${WORKSPACE_DIR}:/workspace"
+    -v "${WORKSPACE_DIR}:${CONTAINER_WORKSPACE_DIR}"
     -v "${STATE_DIR}/.claude:${CONTAINER_EXEC_HOME}/.claude"
     -v "${STATE_DIR}/.claude.json:${CONTAINER_EXEC_HOME}/.claude.json"
   )

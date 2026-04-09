@@ -32,7 +32,7 @@ class ProjectMetadataSummary:
     slug: str
 
 
-CONTAINER_CLAUDE_DIR = PurePosixPath("/home/node/.claude")
+CONTAINER_CLAUDE_DIR: PurePosixPath = PurePosixPath("/home/node/.claude")
 
 
 def build_podman_base(service_url: str) -> list[str]:
@@ -744,6 +744,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Manage live Claude sessions in the shared container.")
     parser.add_argument("--container-name", required=True)
     parser.add_argument("--container-exec-user", required=True)
+    parser.add_argument("--container-exec-home", default="/home/node")
     parser.add_argument("--podman-service-url", default="")
     parser.add_argument("--host-claude-dir", default="")
     parser.add_argument("--time-zone", default="")
@@ -758,7 +759,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
+    global CONTAINER_CLAUDE_DIR
     args = build_parser().parse_args()
+    CONTAINER_CLAUDE_DIR = PurePosixPath(args.container_exec_home) / ".claude"
 
     if args.command == "ps":
         rows = load_live_sessions(
