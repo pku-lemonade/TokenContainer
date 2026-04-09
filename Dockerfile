@@ -56,6 +56,8 @@ RUN pip install --no-cache-dir --break-system-packages langfuse "httpx[socks]"
 # Full sudo required for package installation and system configuration inside container.
 RUN echo 'node ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/node
 
+COPY lib/container-scripts/ /usr/local/lib/lemon/
+
 RUN mkdir -p /workspace /home/node/.claude \
  && chown -R node:node /home/node
 

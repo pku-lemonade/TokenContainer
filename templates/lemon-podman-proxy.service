@@ -1,0 +1,9 @@
+[Unit]
+Description=Shared Podman API Socket Proxy
+Requires=podman.socket
+After=podman.socket
+
+[Service]
+Type=notify
+ExecStart=@@SOCKET_PROXYD_BIN@@ @@DEFAULT_SOCKET_PATH@@
+PrivateTmp=yes

@@ -16,11 +16,6 @@ apply_shared_state_acls() {
 
   require_cmd setfacl
 
-  mkdir -p "${STATE_DIR}/.claude"
-  if [[ ! -e "${STATE_DIR}/.claude.json" || ! -s "${STATE_DIR}/.claude.json" ]]; then
-    printf '{}\n' > "${STATE_DIR}/.claude.json"
-  fi
-
   if [[ "${STATE_DIR}" == "${HOME}"/* ]]; then
     local current="${STATE_DIR}"
     while :; do
@@ -60,7 +55,7 @@ resolve_socket_proxyd_bin() {
   done
 
   printf 'Required command not found: systemd-socket-proxyd\n' >&2
-  exit 1
+  return 1
 }
 
 share_setup() {
@@ -74,39 +69,25 @@ share_setup() {
   install -d -m 1777 "${SHARED_SOCKET_DIR}"
   mkdir -p "${SYSTEMD_SOCKET_OVERRIDE_DIR}" "${SYSTEMD_PROXY_UNIT_DIR}"
 
-  {
-    printf '[Socket]\n'
-    printf 'SocketMode=0660\n'
-  } > "${SYSTEMD_SOCKET_OVERRIDE_PATH}"
+  printf '[Socket]\nSocketMode=0660\n' > "${SYSTEMD_SOCKET_OVERRIDE_PATH}"
 
-  {
-    printf '[Unit]\n'
-    printf 'Description=Shared Podman API Socket Proxy\n'
-    printf '\n'
-    printf '[Socket]\n'
-    printf 'ListenStream=%s\n' "${SHARED_SOCKET_PATH}"
-    printf 'RemoveOnStop=yes\n'
-    if [[ -n "${SHARED_SOCKET_GROUP}" ]]; then
-      printf 'SocketMode=0660\n'
-    else
-      printf 'SocketMode=0666\n'
-    fi
-    printf '\n'
-    printf '[Install]\n'
-    printf 'WantedBy=sockets.target\n'
-  } > "${SYSTEMD_PROXY_SOCKET_UNIT_PATH}"
+  local socket_group_line=""
+  local socket_mode="0666"
+  if [[ -n "${SHARED_SOCKET_GROUP}" ]]; then
+    socket_group_line="SocketGroup=${SHARED_SOCKET_GROUP}"
+    socket_mode="0660"
+  fi
 
-  {
-    printf '[Unit]\n'
-    printf 'Description=Shared Podman API Socket Proxy\n'
-    printf 'Requires=podman.socket\n'
-    printf 'After=podman.socket\n'
-    printf '\n'
-    printf '[Service]\n'
-    printf 'Type=notify\n'
-    printf 'ExecStart=%s %s\n' "${socket_proxyd_bin}" "${default_socket_path}"
-    printf 'PrivateTmp=yes\n'
-  } > "${SYSTEMD_PROXY_SERVICE_UNIT_PATH}"
+  sed -e "s|@@SHARED_SOCKET_PATH@@|${SHARED_SOCKET_PATH}|g" \
+      -e "s|@@SOCKET_GROUP_LINE@@|${socket_group_line}|g" \
+      -e "s|@@SOCKET_MODE@@|${socket_mode}|g" \
+      "${SCRIPT_DIR}/templates/lemon-podman-proxy.socket" \
+      > "${SYSTEMD_PROXY_SOCKET_UNIT_PATH}"
+
+  sed -e "s|@@SOCKET_PROXYD_BIN@@|${socket_proxyd_bin}|g" \
+      -e "s|@@DEFAULT_SOCKET_PATH@@|${default_socket_path}|g" \
+      "${SCRIPT_DIR}/templates/lemon-podman-proxy.service" \
+      > "${SYSTEMD_PROXY_SERVICE_UNIT_PATH}"
 
   if [[ -n "${SHARED_SOCKET_GROUP}" ]]; then
     require_cmd setfacl
@@ -121,10 +102,6 @@ share_setup() {
     "${SYSTEMD_PROXY_SOCKET_UNIT_NAME}" "${SYSTEMD_PROXY_SERVICE_UNIT_NAME}" >/dev/null 2>&1 || true
   systemctl --user enable --now podman.socket "${SYSTEMD_PROXY_SOCKET_UNIT_NAME}"
   systemctl --user restart podman.socket "${SYSTEMD_PROXY_SOCKET_UNIT_NAME}"
-
-  if [[ -n "${SHARED_SOCKET_GROUP}" && -S "${SHARED_SOCKET_PATH}" ]]; then
-    setfacl -m "g:${SHARED_SOCKET_GROUP}:rw" "${SHARED_SOCKET_PATH}"
-  fi
 
   printf 'Shared Podman socket enabled at: %s\n' "${SHARED_SOCKET_PATH}"
   if [[ -n "${SHARED_SOCKET_GROUP}" ]]; then

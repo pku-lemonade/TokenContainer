@@ -1,0 +1,11 @@
+[Unit]
+Description=Shared Podman API Socket Proxy
+
+[Socket]
+ListenStream=@@SHARED_SOCKET_PATH@@
+RemoveOnStop=yes
+@@SOCKET_GROUP_LINE@@
+SocketMode=@@SOCKET_MODE@@
+
+[Install]
+WantedBy=sockets.target

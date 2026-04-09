@@ -6,33 +6,34 @@
 #             restore_terminal_input_modes, restore_tty_state),
 #             git.sh (ensure_container_git_shared_access, append_host_git_config_env),
 #             container.sh (require_running_container)
-# Globals read: WORKSPACE_DIR, CONTAINER_NAME, CONTAINER_EXEC_USER,
-#               CONTAINER_EXEC_HOME, HOST_COLORTERM, CONTAINER_UMASK
+# Globals read: WORKSPACE_DIR, CONTAINER_WORKSPACE_DIR, CONTAINER_NAME,
+#               CONTAINER_EXEC_USER, CONTAINER_EXEC_HOME, HOST_COLORTERM,
+#               CONTAINER_UMASK
 
 resolve_container_workdir() {
   local workspace_host_dir=""
   if ! workspace_host_dir=$(cd "${WORKSPACE_DIR}" && pwd -P 2>/dev/null); then
-    printf '%s\n' "/workspace"
+    printf '%s\n' "${CONTAINER_WORKSPACE_DIR}"
     return 0
   fi
 
   local host_cwd=""
   if ! host_cwd=$(cd "$(pwd)" && pwd -P 2>/dev/null); then
-    printf '%s\n' "/workspace"
+    printf '%s\n' "${CONTAINER_WORKSPACE_DIR}"
     return 0
   fi
 
   if [[ "${host_cwd}" == "${workspace_host_dir}" ]]; then
-    printf '%s\n' "/workspace"
+    printf '%s\n' "${CONTAINER_WORKSPACE_DIR}"
     return 0
   fi
 
   if [[ "${host_cwd}" == "${workspace_host_dir}/"* ]]; then
-    printf '%s%s\n' "/workspace" "${host_cwd#"${workspace_host_dir}"}"
+    printf '%s%s\n' "${CONTAINER_WORKSPACE_DIR}" "${host_cwd#"${workspace_host_dir}"}"
     return 0
   fi
 
-  printf '%s\n' "/workspace"
+  printf '%s\n' "${CONTAINER_WORKSPACE_DIR}"
 }
 
 exec_in_container() {
@@ -92,10 +93,7 @@ exec_in_container() {
   if [[ -n "${CONTAINER_UMASK:-}" ]]; then
     exec_args+=(
       "${CONTAINER_NAME}"
-      sh
-      -c
-      'umask "$LEMON_UMASK"; exec "$@"'
-      sh
+      /usr/local/lib/lemon/umask-exec.sh
       "$@"
     )
   else

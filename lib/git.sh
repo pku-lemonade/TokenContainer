@@ -3,7 +3,8 @@
 # Provides: append_host_git_config_env, ensure_container_git_shared_access
 # Depends on: common.sh (is_truthy, podman_cmd)
 # Globals read: INJECT_HOST_GIT_CONFIG, CONTAINER_EXEC_HOME, CONTAINER_EXEC_USER,
-#               CONTAINER_NAME, CONTAINER_GIT_SAFE_DIRECTORY, CONTAINER_GIT_SHARED_REPOSITORY
+#               CONTAINER_NAME, CONTAINER_WORKSPACE_DIR, CONTAINER_GIT_SAFE_DIRECTORY,
+#               CONTAINER_GIT_SHARED_REPOSITORY
 
 append_host_git_config_env() {
   local -n exec_args_ref=$1
@@ -41,7 +42,7 @@ append_host_git_config_env() {
 }
 
 ensure_container_git_shared_access() {
-  local -a safe_directories=("/workspace")
+  local -a safe_directories=("${CONTAINER_WORKSPACE_DIR}")
   if [[ -n "${CONTAINER_GIT_SAFE_DIRECTORY:-}" ]]; then
     safe_directories+=("${CONTAINER_GIT_SAFE_DIRECTORY}")
   fi
@@ -54,24 +55,10 @@ ensure_container_git_shared_access() {
     -e "HOME=${CONTAINER_EXEC_HOME}"
     -e "USER=${CONTAINER_EXEC_USER}"
     "${CONTAINER_NAME}"
-    sh
-    -c
-    '
-set -eu
-shared_config_path=$1
-shared_repo=$2
-shift 2
-mkdir -p "$(dirname "$shared_config_path")"
-git config --file "$shared_config_path" --replace-all core.sharedRepository "$shared_repo"
-git config --global --replace-all "includeIf.gitdir:/workspace/.path" "$shared_config_path"
-git config --global --unset-all safe.directory || true
-for safe_dir in "$@"; do
-  git config --global --add safe.directory "$safe_dir"
-done
-'
-    sh
+    /usr/local/lib/lemon/git-setup.sh
     "${shared_config_path}"
     "${CONTAINER_GIT_SHARED_REPOSITORY}"
+    "${CONTAINER_WORKSPACE_DIR}"
   )
 
   for safe_dir in "${safe_directories[@]}"; do

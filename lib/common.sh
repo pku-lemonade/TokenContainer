@@ -2,6 +2,9 @@
 #
 # Provides: require_cmd, is_truthy, podman_cmd, current_podman_target
 # Globals read: PODMAN_SERVICE_URL
+#
+# Error convention: library functions return non-zero on failure (never exit).
+# Only require_* functions may exit — they are intentional abort-on-missing guards.
 
 require_cmd() {
   if ! command -v "$1" >/dev/null 2>&1; then
