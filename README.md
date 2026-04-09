@@ -101,7 +101,7 @@ The intended model is:
 
 Relevant scripts:
 - [`claude.sh`](/home/youwei/code/claude-dev-container/claude.sh): main wrapper used both locally and when installed as `lemon`
-- [`lemon_sessions.py`](/home/youwei/code/claude-dev-container/lemon_sessions.py): helper for `lemon ps` and `lemon kill`
+- [`lib/container-scripts/sessions.py`](lib/container-scripts/sessions.py): session management for `lemon ps` and `lemon kill` (runs inside the container)
 - [`install-system.sh`](/home/youwei/code/claude-dev-container/install-system.sh): installs `lemon` into `/usr/local/bin`
 - [`setup-shared-access.sh`](/home/youwei/code/claude-dev-container/setup-shared-access.sh): creates the shared group, fixes `WORKSPACE_DIR` plus top-level workspace directories, normalizes default ACLs, provisions `${WORKSPACE_DIR}/<username>` directories, and supports `--repair-all` for a full recursive repair of existing shared-group members
 

@@ -83,30 +83,24 @@ EOF
 
 show_claude_processes() {
   require_running_container
-  require_cmd python3
-  python3 "${SCRIPT_DIR}/lemon_sessions.py" \
-    --container-name "${CONTAINER_NAME}" \
-    --container-exec-user "${CONTAINER_EXEC_USER}" \
-    --container-exec-home "${CONTAINER_EXEC_HOME}" \
-    --podman-service-url "${PODMAN_SERVICE_URL}" \
-    --host-claude-dir "${STATE_DIR}/.claude" \
-    ps
+  podman_cmd exec \
+    --user "${CONTAINER_EXEC_USER}" \
+    -e "HOME=${CONTAINER_EXEC_HOME}" \
+    "${CONTAINER_NAME}" \
+    python3 /usr/local/lib/lemon/sessions.py ps --time-zone "${TZ_NAME}"
 }
 
 kill_claude_session() {
   require_running_container
-  require_cmd python3
   if [[ $# -lt 1 ]]; then
     printf 'Usage: %s kill <session-id|pid> [--force]\n' "${0##*/}" >&2
     exit 1
   fi
-  python3 "${SCRIPT_DIR}/lemon_sessions.py" \
-    --container-name "${CONTAINER_NAME}" \
-    --container-exec-user "${CONTAINER_EXEC_USER}" \
-    --container-exec-home "${CONTAINER_EXEC_HOME}" \
-    --podman-service-url "${PODMAN_SERVICE_URL}" \
-    --host-claude-dir "${STATE_DIR}/.claude" \
-    kill "$@"
+  podman_cmd exec \
+    --user "${CONTAINER_EXEC_USER}" \
+    -e "HOME=${CONTAINER_EXEC_HOME}" \
+    "${CONTAINER_NAME}" \
+    python3 /usr/local/lib/lemon/sessions.py kill "$@"
 }
 
 case "${1:-}" in
