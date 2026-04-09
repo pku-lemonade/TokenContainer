@@ -67,6 +67,8 @@ RUN infocmp xterm-256color \
       | tic -x - \
  && infocmp xterm-256color-noalt >/dev/null 2>&1
 
+USER node
+
 WORKDIR /workspace
 
 ENTRYPOINT ["/usr/bin/tini", "--"]

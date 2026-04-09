@@ -63,7 +63,22 @@ What that sets up:
 - Host Claude state: `/home/<owner>/.local/share/lemon`
 - Shared Podman socket: `/var/tmp/podman-<owner>/podman.sock`
 - Shared local group: `claude`
+- Shared workspace permissions and Git settings so repos can be used across `claude` users
+- The container runs as `node` with preserved host supplementary groups to avoid root-owned workspace drift
 - `share-setup` grants the shared group read access to the mounted Claude state under `STATE_DIR`
+
+Repair the shared workspace later with one command:
+
+```sh
+cd ~/code/claude-dev-container
+./claude.sh repair
+```
+
+What `repair` does:
+- Repairs workspace permissions and ACLs recursively
+- Repairs per-user workspace state for existing `claude` members
+- Refreshes shared host Git settings for the workspace
+- Refreshes container Git access state internally if the container is already running
 
 How shared users access it:
 - They do not need `podman system connection add`.
@@ -85,9 +100,12 @@ Relevant scripts:
 - [`claude.sh`](/home/youwei/code/claude-dev-container/claude.sh): main wrapper used both locally and when installed as `lemon`
 - [`lemon_sessions.py`](/home/youwei/code/claude-dev-container/lemon_sessions.py): helper for `lemon ps` and `lemon kill`
 - [`install-system.sh`](/home/youwei/code/claude-dev-container/install-system.sh): installs `lemon` into `/usr/local/bin`
-- [`setup-shared-access.sh`](/home/youwei/code/claude-dev-container/setup-shared-access.sh): creates the shared group and fixes workspace permissions
+- [`setup-shared-access.sh`](/home/youwei/code/claude-dev-container/setup-shared-access.sh): creates the shared group, fixes `WORKSPACE_DIR` plus top-level workspace directories, normalizes default ACLs, provisions `${WORKSPACE_DIR}/<username>` directories, and supports `--repair-all` for a full recursive repair of existing shared-group members
 
 Notes:
 - The current shared model is one container, one Claude state, many local users.
 - Git config injection is off by default. Enable it with `INJECT_HOST_GIT_CONFIG=true` if you want the caller's host `git config --global` to be injected into that session.
+- If you are repairing an existing workspace tree with mixed owners or groups, run `./claude.sh repair` or `sudo ./setup-shared-access.sh --repair-all`. Repair only targets existing shared-group members.
+- Avoid running Git as `root` in the shared workspace. That creates root-owned repo internals and breaks multi-user commits until permissions are repaired.
+- After changing container runtime settings, recreate the container with `./claude.sh run`.
 - Socket access is restricted with ACLs on the shared socket path. This is used instead of `SocketGroup=` because the rootless user socket could not chown the socket group on this machine.
