@@ -1,4 +1,14 @@
 #!/usr/bin/env bash
+# setup-shared-access.sh - Configure shared workspace access for multi-user environments
+#
+# This script runs as root (via sudo) and:
+#   - Creates and manages a shared Unix group for workspace collaboration
+#   - Sets filesystem permissions and ACLs on workspace directories
+#   - Configures system-level Git safe.directory and sharedRepository settings
+#   - Provisions per-user workspace directories
+#   - Optionally repairs the full workspace tree (--repair-all)
+#
+# Standalone: cannot source lib/*.sh (runs as root independently).
 set -euo pipefail
 
 OWNER_USER=${OWNER_USER:-youwei}
@@ -9,6 +19,13 @@ REPAIR_EXISTING_TREE=${REPAIR_EXISTING_TREE:-0}
 CONFIGURE_SYSTEM_GIT=${CONFIGURE_SYSTEM_GIT:-1}
 SYSTEM_GIT_SHARED_REPOSITORY=${SYSTEM_GIT_SHARED_REPOSITORY:-group}
 SYSTEM_GIT_SHARED_CONFIG_PATH=${SYSTEM_GIT_SHARED_CONFIG_PATH:-/etc/gitconfig-claude-shared}
+
+_is_truthy() {
+  case "${1:-}" in
+    1|true|TRUE|yes|YES|on|ON) return 0 ;;
+    *) return 1 ;;
+  esac
+}
 
 usage() {
   local display_home_dir="${HOME_DIR:-/home/${OWNER_USER}}"
@@ -149,10 +166,7 @@ ensure_system_git_value() {
 }
 
 configure_system_git_shared_access() {
-  case "${CONFIGURE_SYSTEM_GIT}" in
-    1|true|TRUE|yes|YES|on|ON) ;;
-    *) return 0 ;;
-  esac
+  _is_truthy "${CONFIGURE_SYSTEM_GIT}" || return 0
 
   if ! command -v git >/dev/null 2>&1; then
     printf 'Warning: git not found; skipping protected Git config for %s.\n' "${WORKSPACE_DIR}" >&2
@@ -332,13 +346,11 @@ printf 'Workspace permissions refreshed: %s\n' "${WORKSPACE_DIR}"
 if [[ "${REPAIR_EXISTING_TREE}" == "1" && $# -eq 0 ]]; then
   printf 'All existing members of %s were included in the repair.\n' "${SHARED_GROUP}"
 fi
-case "${CONFIGURE_SYSTEM_GIT}" in
-  1|true|TRUE|yes|YES|on|ON)
-    printf 'Host Git safe.directory ensured for: %s and %s/*\n' "${WORKSPACE_DIR}" "${WORKSPACE_DIR}"
-    printf 'Host Git workspace include: %s\n' "${SYSTEM_GIT_SHARED_CONFIG_PATH}"
-    printf 'Host Git workspace core.sharedRepository: %s\n' "${SYSTEM_GIT_SHARED_REPOSITORY}"
-    ;;
-esac
+if _is_truthy "${CONFIGURE_SYSTEM_GIT}"; then
+  printf 'Host Git safe.directory ensured for: %s and %s/*\n' "${WORKSPACE_DIR}" "${WORKSPACE_DIR}"
+  printf 'Host Git workspace include: %s\n' "${SYSTEM_GIT_SHARED_CONFIG_PATH}"
+  printf 'Host Git workspace core.sharedRepository: %s\n' "${SYSTEM_GIT_SHARED_REPOSITORY}"
+fi
 printf 'Per-user workspace directories ensured under: %s\n' "${WORKSPACE_DIR}"
 if [[ "${REPAIR_EXISTING_TREE}" == "1" ]]; then
   printf 'Existing workspace tree was repaired recursively.\n'
