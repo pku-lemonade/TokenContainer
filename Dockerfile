@@ -8,6 +8,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
     TZ="${TZ}" \
     SHELL=/bin/bash
 
+# Proxy: both UPPER_CASE (standard) and lower_case (curl, wget, Python requests)
+# variants are needed because different tools check different cases.
 ENV PROXY_HOST=host.containers.internal \
     PROXY_PORT=50834 \
     NO_PROXY=127.0.0.1,localhost,.local,host.containers.internal
@@ -45,11 +47,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     wget \
  && ln -snf "/usr/share/zoneinfo/${TZ}" /etc/localtime \
  && echo "${TZ}" > /etc/timezone \
- && dpkg-reconfigure -f noninteractive tzdata \
  && rm -rf /var/lib/apt/lists/*
 
+# Optional observability (langfuse) and SOCKS proxy support (httpx).
+# Pin to specific versions if reproducible builds are needed.
 RUN pip install --no-cache-dir --break-system-packages langfuse "httpx[socks]"
 
+# Full sudo required for package installation and system configuration inside container.
 RUN echo 'node ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/node
 
 RUN mkdir -p /workspace /home/node/.claude \
@@ -62,6 +66,9 @@ RUN curl -fsSL https://claude.ai/install.sh | bash \
 
 USER root
 
+# Create a "noalt" terminal variant that strips smcup/rmcup (alternate screen
+# buffer switching). This preserves session output in the terminal scrollback
+# when Claude Code exits.
 RUN infocmp xterm-256color \
       | sed 's|smcup=[^,]*,||g; s|rmcup=[^,]*,||g; s|^xterm-256color|xterm-256color-noalt|' \
       | tic -x - \
