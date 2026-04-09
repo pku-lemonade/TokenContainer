@@ -252,217 +252,66 @@ def summarize_container_project_files(
             pending_paths.append(path)
         if not pending_paths:
             return summaries
-    script = r"""
-import json
-import sys
-from datetime import datetime
-
-PREFIXES = (
-    "<local-command-caveat>",
-    "<command-name>",
-    "<local-command-stdout>",
-    "<tool_use_error>",
-)
-
-
-def sanitize_text(value):
-    if not isinstance(value, str):
-        return ""
-    text = " ".join(value.split())
-    for prefix in PREFIXES:
-        if text.startswith(prefix):
-            return ""
-    return text.strip()
-
-
-def extract_user_content(message):
-    if not isinstance(message, dict):
-        return ""
-    content = message.get("content")
-    if isinstance(content, str):
-        return sanitize_text(content)
-    if isinstance(content, list):
-        parts = []
-        for item in content:
-            if not isinstance(item, dict):
-                continue
-            if item.get("type") == "text" and isinstance(item.get("text"), str):
-                text = sanitize_text(item["text"])
-                if text:
-                    parts.append(text)
-        return sanitize_text(" ".join(parts))
-    return ""
-
-
-def extract_user_text_from_entry(entry):
-    if entry.get("type") != "user":
-        return ""
-    return extract_user_content(entry.get("message"))
-
-
-def find_explicit_session_title(value):
-    if isinstance(value, dict):
-        for key in ("sessionTitle", "conversationTitle", "customTitle", "sessionName", "title"):
-            title = value.get(key)
-            if isinstance(title, str):
-                title = sanitize_text(title)
-                if title:
-                    return title
-        for child in value.values():
-            title = find_explicit_session_title(child)
-            if title:
-                return title
-    elif isinstance(value, list):
-        for child in value:
-            title = find_explicit_session_title(child)
-            if title:
-                return title
-    return ""
-
-
-def parse_timestamp(value):
-    if not value:
-        return None
-    try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-
-
-summaries = {}
-for path in sys.argv[1:]:
-    last_activity = None
-    explicit_title = ""
-    first_user_text = ""
-    last_prompt = ""
-    latest_user_text = ""
-    slug = ""
-    try:
-        with open(path, "r", encoding="utf-8") as handle:
-            for raw_line in handle:
-                raw_line = raw_line.strip()
-                if not raw_line:
-                    continue
-                try:
-                    entry = json.loads(raw_line)
-                except json.JSONDecodeError:
-                    continue
-
-                if not explicit_title:
-                    explicit_title = find_explicit_session_title(entry)
-
-                timestamp = parse_timestamp(entry.get("timestamp"))
-                if timestamp and (last_activity is None or timestamp > last_activity):
-                    last_activity = timestamp
-
-                snapshot = entry.get("snapshot")
-                if isinstance(snapshot, dict):
-                    snapshot_timestamp = parse_timestamp(snapshot.get("timestamp"))
-                    if snapshot_timestamp and (last_activity is None or snapshot_timestamp > last_activity):
-                        last_activity = snapshot_timestamp
-
-                if isinstance(entry.get("slug"), str) and entry["slug"].strip():
-                    slug = entry["slug"].strip()
-
-                if entry.get("type") == "last-prompt" and isinstance(entry.get("lastPrompt"), str):
-                    text = sanitize_text(entry["lastPrompt"])
-                    if text:
-                        last_prompt = text
-
-                text = extract_user_text_from_entry(entry)
-                if text:
-                    if not first_user_text:
-                        first_user_text = text
-                    latest_user_text = text
-    except OSError:
-        continue
-
-    summaries[path] = {
-        "last_activity": last_activity.isoformat() if last_activity else None,
-        "explicit_title": explicit_title,
-        "first_user_text": first_user_text,
-        "last_prompt": last_prompt,
-        "latest_user_text": latest_user_text,
-        "slug": slug,
-    }
-
-json.dump(summaries, sys.stdout)
-"""
-    result = podman_exec(
+    # Read raw file contents from container, parse host-side with shared functions.
+    raw_files = read_container_files(
         service_url=service_url,
         exec_user=exec_user,
         container_name=container_name,
-        container_command=["python3", "-c", script, *pending_paths],
-        check=False,
+        paths=pending_paths,
+        host_claude_dir=None,
     )
-    if result.returncode != 0 or not result.stdout:
-        return summaries
-    try:
-        data = json.loads(result.stdout)
-    except json.JSONDecodeError:
-        return summaries
-    if not isinstance(data, dict):
-        return summaries
-    for path, raw_summary in data.items():
-        if not isinstance(path, str) or not isinstance(raw_summary, dict):
+    for path, content in raw_files.items():
+        if not isinstance(content, str):
             continue
-        summaries[path] = ProjectMetadataSummary(
-            last_activity=parse_timestamp(raw_summary.get("last_activity")),
-            explicit_title=raw_summary.get("explicit_title") if isinstance(raw_summary.get("explicit_title"), str) else "",
-            first_user_text=raw_summary.get("first_user_text") if isinstance(raw_summary.get("first_user_text"), str) else "",
-            last_prompt=raw_summary.get("last_prompt") if isinstance(raw_summary.get("last_prompt"), str) else "",
-            latest_user_text=raw_summary.get("latest_user_text") if isinstance(raw_summary.get("latest_user_text"), str) else "",
-            slug=raw_summary.get("slug") if isinstance(raw_summary.get("slug"), str) else "",
-        )
+        summary = summarize_project_file_from_content(content)
+        if summary is not None:
+            summaries[path] = summary
     return summaries
 
 
-def summarize_project_file(path: Path) -> ProjectMetadataSummary | None:
+def summarize_project_file_from_content(content: str) -> ProjectMetadataSummary | None:
     last_activity: datetime | None = None
     explicit_title = ""
     first_user_text = ""
     last_prompt = ""
     latest_user_text = ""
     slug = ""
-    try:
-        with path.open("r", encoding="utf-8") as handle:
-            for raw_line in handle:
-                raw_line = raw_line.strip()
-                if not raw_line:
-                    continue
-                try:
-                    entry = json.loads(raw_line)
-                except json.JSONDecodeError:
-                    continue
 
-                if not explicit_title:
-                    explicit_title = find_explicit_session_title(entry)
+    for raw_line in content.splitlines():
+        raw_line = raw_line.strip()
+        if not raw_line:
+            continue
+        try:
+            entry = json.loads(raw_line)
+        except json.JSONDecodeError:
+            continue
 
-                timestamp = parse_timestamp(entry.get("timestamp"))
-                if timestamp and (last_activity is None or timestamp > last_activity):
-                    last_activity = timestamp
+        if not explicit_title:
+            explicit_title = find_explicit_session_title(entry)
 
-                snapshot = entry.get("snapshot")
-                if isinstance(snapshot, dict):
-                    snapshot_timestamp = parse_timestamp(snapshot.get("timestamp"))
-                    if snapshot_timestamp and (last_activity is None or snapshot_timestamp > last_activity):
-                        last_activity = snapshot_timestamp
+        timestamp = parse_timestamp(entry.get("timestamp"))
+        if timestamp and (last_activity is None or timestamp > last_activity):
+            last_activity = timestamp
 
-                if isinstance(entry.get("slug"), str) and entry["slug"].strip():
-                    slug = entry["slug"].strip()
+        snapshot = entry.get("snapshot")
+        if isinstance(snapshot, dict):
+            snapshot_timestamp = parse_timestamp(snapshot.get("timestamp"))
+            if snapshot_timestamp and (last_activity is None or snapshot_timestamp > last_activity):
+                last_activity = snapshot_timestamp
 
-                if entry.get("type") == "last-prompt" and isinstance(entry.get("lastPrompt"), str):
-                    text = sanitize_text(entry["lastPrompt"])
-                    if text:
-                        last_prompt = text
+        if isinstance(entry.get("slug"), str) and entry["slug"].strip():
+            slug = entry["slug"].strip()
 
-                text = extract_user_text_from_entry(entry)
-                if text:
-                    if not first_user_text:
-                        first_user_text = text
-                    latest_user_text = text
-    except OSError:
-        return None
+        if entry.get("type") == "last-prompt" and isinstance(entry.get("lastPrompt"), str):
+            text = sanitize_text(entry["lastPrompt"])
+            if text:
+                last_prompt = text
+
+        text = extract_user_text_from_entry(entry)
+        if text:
+            if not first_user_text:
+                first_user_text = text
+            latest_user_text = text
 
     return ProjectMetadataSummary(
         last_activity=last_activity,
@@ -474,8 +323,16 @@ def summarize_project_file(path: Path) -> ProjectMetadataSummary | None:
     )
 
 
+def summarize_project_file(path: Path) -> ProjectMetadataSummary | None:
+    try:
+        content = path.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    return summarize_project_file_from_content(content)
+
+
 def iter_project_paths(cwd: str, session_id: str) -> list[str]:
-    project_root = PurePosixPath("/home/node/.claude/projects")
+    project_root = CONTAINER_CLAUDE_DIR / "projects"
     project_keys: list[str] = []
     for project_key in (
         cwd.replace("/", "-"),
@@ -510,7 +367,7 @@ def list_session_files(
         container_name=container_name,
         container_command=[
             "find",
-            "/home/node/.claude/sessions",
+            str(CONTAINER_CLAUDE_DIR / "sessions"),
             "-maxdepth",
             "1",
             "-type",
@@ -560,7 +417,7 @@ def load_history_titles(
         service_url=service_url,
         exec_user=exec_user,
         container_name=container_name,
-        path="/home/node/.claude/history.jsonl",
+        path=str(CONTAINER_CLAUDE_DIR / "history.jsonl"),
         host_claude_dir=host_claude_dir,
     )
     first_titles: dict[str, tuple[int, str]] = {}
