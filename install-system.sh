@@ -19,7 +19,7 @@ if [[ "${EUID}" -ne 0 ]]; then
 fi
 
 if [[ -z "${TARGET_SHARED_SOCKET_PATH}" && -n "${TARGET_PODMAN_USER}" ]]; then
-  TARGET_SHARED_SOCKET_PATH="/var/tmp/podman-${TARGET_PODMAN_USER}/podman.sock"
+  TARGET_SHARED_SOCKET_PATH="/var/tmp/podman/${TARGET_PODMAN_USER}.sock"
 fi
 
 if [[ -z "${TARGET_SHARED_SOCKET_PATH}" ]]; then

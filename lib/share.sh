@@ -6,7 +6,10 @@
 #             git.sh (ensure_container_git_shared_access)
 # Globals read: SHARED_SOCKET_GROUP, STATE_DIR, HOME, SHARED_SOCKET_DIR,
 #               SYSTEMD_SOCKET_OVERRIDE_DIR, SYSTEMD_SOCKET_OVERRIDE_PATH,
-#               SHARED_SOCKET_PATH, CONTAINER_NAME, SCRIPT_DIR, CONTAINER_EXEC_USER
+#               SHARED_SOCKET_PATH, SYSTEMD_PROXY_UNIT_DIR,
+#               SYSTEMD_PROXY_SOCKET_UNIT_NAME, SYSTEMD_PROXY_SOCKET_UNIT_PATH,
+#               SYSTEMD_PROXY_SERVICE_UNIT_NAME, SYSTEMD_PROXY_SERVICE_UNIT_PATH,
+#               CONTAINER_NAME, SCRIPT_DIR, CONTAINER_EXEC_USER
 
 apply_shared_state_acls() {
   [[ -n "${SHARED_SOCKET_GROUP}" ]] || return 0
@@ -33,33 +36,91 @@ apply_shared_state_acls() {
   done < <(find "${STATE_DIR}" -type d -print0)
 }
 
+resolve_default_podman_socket_path() {
+  local runtime_dir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+  printf '%s\n' "${runtime_dir}/podman/podman.sock"
+}
+
+resolve_socket_proxyd_bin() {
+  local candidate=""
+
+  if command -v systemd-socket-proxyd >/dev/null 2>&1; then
+    command -v systemd-socket-proxyd
+    return 0
+  fi
+
+  for candidate in \
+    /usr/lib/systemd/systemd-socket-proxyd \
+    /lib/systemd/systemd-socket-proxyd
+  do
+    if [[ -x "${candidate}" ]]; then
+      printf '%s\n' "${candidate}"
+      return 0
+    fi
+  done
+
+  printf 'Required command not found: systemd-socket-proxyd\n' >&2
+  exit 1
+}
+
 share_setup() {
   require_cmd systemctl
 
-  mkdir -p "${SHARED_SOCKET_DIR}"
-  chmod 755 "${SHARED_SOCKET_DIR}"
-  mkdir -p "${SYSTEMD_SOCKET_OVERRIDE_DIR}"
+  local default_socket_path=""
+  default_socket_path=$(resolve_default_podman_socket_path)
+  local socket_proxyd_bin=""
+  socket_proxyd_bin=$(resolve_socket_proxyd_bin)
+
+  install -d -m 1777 "${SHARED_SOCKET_DIR}"
+  mkdir -p "${SYSTEMD_SOCKET_OVERRIDE_DIR}" "${SYSTEMD_PROXY_UNIT_DIR}"
 
   {
     printf '[Socket]\n'
-    printf 'ListenStream=\n'
+    printf 'SocketMode=0660\n'
+  } > "${SYSTEMD_SOCKET_OVERRIDE_PATH}"
+
+  {
+    printf '[Unit]\n'
+    printf 'Description=Shared Podman API Socket Proxy\n'
+    printf '\n'
+    printf '[Socket]\n'
     printf 'ListenStream=%s\n' "${SHARED_SOCKET_PATH}"
+    printf 'RemoveOnStop=yes\n'
     if [[ -n "${SHARED_SOCKET_GROUP}" ]]; then
       printf 'SocketMode=0660\n'
     else
       printf 'SocketMode=0666\n'
     fi
-  } > "${SYSTEMD_SOCKET_OVERRIDE_PATH}"
+    printf '\n'
+    printf '[Install]\n'
+    printf 'WantedBy=sockets.target\n'
+  } > "${SYSTEMD_PROXY_SOCKET_UNIT_PATH}"
+
+  {
+    printf '[Unit]\n'
+    printf 'Description=Shared Podman API Socket Proxy\n'
+    printf 'Requires=podman.socket\n'
+    printf 'After=podman.socket\n'
+    printf '\n'
+    printf '[Service]\n'
+    printf 'Type=notify\n'
+    printf 'ExecStart=%s %s\n' "${socket_proxyd_bin}" "${default_socket_path}"
+    printf 'PrivateTmp=yes\n'
+  } > "${SYSTEMD_PROXY_SERVICE_UNIT_PATH}"
 
   if [[ -n "${SHARED_SOCKET_GROUP}" ]]; then
     require_cmd setfacl
-    setfacl -m "g:${SHARED_SOCKET_GROUP}:rx,d:g:${SHARED_SOCKET_GROUP}:rwX" "${SHARED_SOCKET_DIR}"
+    setfacl -m "g:${SHARED_SOCKET_GROUP}:rwx,d:g:${SHARED_SOCKET_GROUP}:rwx" "${SHARED_SOCKET_DIR}"
     apply_shared_state_acls
   fi
 
+  rm -f "${SHARED_SOCKET_PATH}"
+
   systemctl --user daemon-reload
-  systemctl --user enable --now podman.socket
-  systemctl --user restart podman.socket
+  systemctl --user reset-failed podman.socket podman.service \
+    "${SYSTEMD_PROXY_SOCKET_UNIT_NAME}" "${SYSTEMD_PROXY_SERVICE_UNIT_NAME}" >/dev/null 2>&1 || true
+  systemctl --user enable --now podman.socket "${SYSTEMD_PROXY_SOCKET_UNIT_NAME}"
+  systemctl --user restart podman.socket "${SYSTEMD_PROXY_SOCKET_UNIT_NAME}"
 
   if [[ -n "${SHARED_SOCKET_GROUP}" && -S "${SHARED_SOCKET_PATH}" ]]; then
     setfacl -m "g:${SHARED_SOCKET_GROUP}:rw" "${SHARED_SOCKET_PATH}"

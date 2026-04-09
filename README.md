@@ -62,11 +62,12 @@ What that sets up:
 - Image and container: `claude-dev`
 - Host workspace: `/home/<owner>/code`
 - Host Claude state: `/home/<owner>/.local/share/lemon`
-- Shared Podman socket: `/var/tmp/podman-<owner>/podman.sock`
+- Shared Podman socket: `/var/tmp/podman/<owner>.sock`
 - Shared local group: `claude`
 - Shared workspace permissions and Git settings so repos can be used across `claude` users
 - The container runs as `node` with preserved host supplementary groups to avoid root-owned workspace drift
 - `share-setup` grants the shared group read access to the mounted Claude state under `STATE_DIR`
+- The owner's default rootless Podman socket remains available at `%t/podman/podman.sock`, and the shared socket proxies to it
 
 Repair the shared workspace later with one command:
 
@@ -111,3 +112,4 @@ Notes:
 - Avoid running Git as `root` in the shared workspace. That creates root-owned repo internals and breaks multi-user commits until permissions are repaired.
 - After changing container runtime settings, recreate the container with `./claude.sh run`.
 - Socket access is restricted with ACLs on the shared socket path. This is used instead of `SocketGroup=` because the rootless user socket could not chown the socket group on this machine.
+- `share-setup` keeps the normal rootless socket at `%t/podman/podman.sock` and exposes the shared socket at `/var/tmp/podman/<owner>.sock` through a separate proxy unit.
