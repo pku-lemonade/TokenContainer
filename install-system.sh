@@ -46,9 +46,16 @@ if [[ -z "${TARGET_STATE_DIR}" ]]; then
   TARGET_STATE_DIR="${TARGET_HOME_DIR}/.local/share/lemon"
 fi
 
-install -d -m 755 "${INSTALL_ROOT}" "${BIN_DIR}"
+install -d -m 755 "${INSTALL_ROOT}" "${INSTALL_ROOT}/lib" "${BIN_DIR}"
 install -m 755 "${SCRIPT_DIR}/claude.sh" "${INSTALL_ROOT}/${COMMAND_NAME}"
+install -m 644 "${SCRIPT_DIR}/lib/common.sh" "${INSTALL_ROOT}/lib/common.sh"
+install -m 644 "${SCRIPT_DIR}/lib/terminal.sh" "${INSTALL_ROOT}/lib/terminal.sh"
+install -m 644 "${SCRIPT_DIR}/lib/git.sh" "${INSTALL_ROOT}/lib/git.sh"
+install -m 644 "${SCRIPT_DIR}/lib/container.sh" "${INSTALL_ROOT}/lib/container.sh"
+install -m 644 "${SCRIPT_DIR}/lib/exec.sh" "${INSTALL_ROOT}/lib/exec.sh"
+install -m 644 "${SCRIPT_DIR}/lib/share.sh" "${INSTALL_ROOT}/lib/share.sh"
 install -m 755 "${SCRIPT_DIR}/lemon_sessions.py" "${INSTALL_ROOT}/lemon_sessions.py"
+install -m 755 "${SCRIPT_DIR}/setup-shared-access.sh" "${INSTALL_ROOT}/setup-shared-access.sh"
 install -m 644 "${SCRIPT_DIR}/lemon.defaults.conf" "${INSTALL_ROOT}/lemon.defaults.conf"
 install -m 644 "${SCRIPT_DIR}/Dockerfile" "${INSTALL_ROOT}/Dockerfile"
 install -m 644 "${SCRIPT_DIR}/README.md" "${INSTALL_ROOT}/README.md"
