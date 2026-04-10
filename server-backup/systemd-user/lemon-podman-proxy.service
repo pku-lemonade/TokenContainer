@@ -1,0 +1,9 @@
+[Unit]
+Description=Shared Podman API Socket Proxy
+Requires=podman.socket
+After=podman.socket
+
+[Service]
+Type=notify
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd /run/user/1000/podman/podman.sock
+PrivateTmp=yes

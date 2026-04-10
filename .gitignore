@@ -1,1 +1,45 @@
-.claude/
+# Local tool state
+.claude/*
+!.claude/settings.json
+.codex/
+
+# Machine-local overrides
+.env
+.env.*
+!.env.example
+.envrc
+.direnv/
+*.local
+
+# Editor and OS clutter
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Logs and temporary files
+*.log
+*.pid
+*.tmp
+*.orig
+*.rej
+.cache/
+tmp/
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*.pyo
+.python-version
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+build/
+dist/

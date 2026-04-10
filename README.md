@@ -53,7 +53,7 @@ Initial setup on the owner machine:
 cd ~/code/claude-dev-container
 ./claude.sh up
 sudo ./install-system.sh
-sudo ./setup-shared-access.sh feiyang
+sudo ./setup-shared-access.sh <shared-user>
 SHARED_SOCKET_GROUP=claude ./claude.sh share-setup
 sudo loginctl enable-linger "$USER"
 ```
@@ -89,27 +89,37 @@ How shared users access it:
 - After being added to the group, they need a new login session, or `newgrp claude`.
 
 Config files, in load order:
-1. [`lemon.defaults.conf`](/home/youwei/code/claude-dev-container/lemon.defaults.conf)
+1. [`lemon.defaults.conf`](./lemon.defaults.conf)
 2. `/etc/lemon.conf`
 3. `lemon.conf` next to the installed script
 
 The intended model is:
-- Keep common defaults in [`lemon.defaults.conf`](/home/youwei/code/claude-dev-container/lemon.defaults.conf).
+- Keep common defaults in [`lemon.defaults.conf`](./lemon.defaults.conf).
 - Let the installed `lemon.conf` pin machine-specific values such as `PODMAN_SERVICE_URL`, `WORKSPACE_DIR`, and `STATE_DIR`.
+- This private backup repo intentionally tracks [`lemon.conf`](./lemon.conf) with the exact current server values.
+- [`install-system.sh`](./install-system.sh) reuses the tracked `lemon.conf` automatically when it exists.
 - Avoid per-user environment injection unless you explicitly want it.
 - Override the extra shared-data mount with `HOST_DATA_SHARE_DIR` and `CONTAINER_DATA_SHARE_DIR` if you do not want the default `/data/share:/data/share` bind.
 
 Relevant scripts:
-- [`claude.sh`](/home/youwei/code/claude-dev-container/claude.sh): main wrapper used both locally and when installed as `lemon`
-- [`lib/container-scripts/sessions.py`](lib/container-scripts/sessions.py): session management for `lemon ps` and `lemon kill` (runs inside the container)
-- [`install-system.sh`](/home/youwei/code/claude-dev-container/install-system.sh): installs `lemon` into `/usr/local/bin`
-- [`setup-shared-access.sh`](/home/youwei/code/claude-dev-container/setup-shared-access.sh): creates the shared group, fixes `WORKSPACE_DIR` plus top-level workspace directories, normalizes default ACLs, provisions `${WORKSPACE_DIR}/<username>` directories, and supports `--repair-all` for a full recursive repair of existing shared-group members
+- [`claude.sh`](./claude.sh): main wrapper used both locally and when installed as `lemon`
+- [`lib/container-scripts/sessions.py`](./lib/container-scripts/sessions.py): session management for `lemon ps` and `lemon kill` (runs inside the container)
+- [`install-system.sh`](./install-system.sh): installs `lemon` into `/usr/local/bin`
+- [`restore-this-server.sh`](./restore-this-server.sh): restores the exact current single-server setup from this private backup repo
+- [`setup-shared-access.sh`](./setup-shared-access.sh): creates the shared group, fixes `WORKSPACE_DIR` plus top-level workspace directories, normalizes default ACLs, provisions `${WORKSPACE_DIR}/<username>` directories, and supports `--repair-all` for a full recursive repair of existing shared-group members
 
 Notes:
 - The current shared model is one container, one Claude state, many local users.
+- Repo-local Claude settings are also tracked in [`.claude/settings.json`](./.claude/settings.json).
 - Git config injection is off by default. Enable it with `INJECT_HOST_GIT_CONFIG=true` if you want the caller's host `git config --global` to be injected into that session.
 - If you are repairing an existing workspace tree with mixed owners or groups, run `./claude.sh repair` or `sudo ./setup-shared-access.sh --repair-all`. Repair only targets existing shared-group members.
 - Avoid running Git as `root` in the shared workspace. That creates root-owned repo internals and breaks multi-user commits until permissions are repaired.
 - After changing container runtime settings, recreate the container with `./claude.sh run`.
 - Socket access is restricted with ACLs on the shared socket path. This is used instead of `SocketGroup=` because the rootless user socket could not chown the socket group on this machine.
 - `share-setup` keeps the normal rootless socket at `%t/podman/podman.sock` and exposes the shared socket at `/var/tmp/podman/<owner>.sock` through a separate proxy unit.
+
+Exact restore on this server:
+
+```sh
+./restore-this-server.sh
+```

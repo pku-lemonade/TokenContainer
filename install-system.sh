@@ -7,11 +7,28 @@ BIN_DIR=${BIN_DIR:-${PREFIX}/bin}
 COMMAND_NAME=${COMMAND_NAME:-lemon}
 INSTALL_ROOT=${INSTALL_ROOT:-${PREFIX}/share/${COMMAND_NAME}}
 CONFIG_PATH=${CONFIG_PATH:-${INSTALL_ROOT}/lemon.conf}
+REPO_CONFIG_PATH=${REPO_CONFIG_PATH:-${SCRIPT_DIR}/lemon.conf}
+USE_TRACKED_CONFIG=${USE_TRACKED_CONFIG:-auto}
 TARGET_PODMAN_USER=${TARGET_PODMAN_USER:-${SUDO_USER:-${USER:-}}}
 TARGET_SHARED_SOCKET_PATH=${TARGET_SHARED_SOCKET_PATH:-}
 TARGET_HOME_DIR=${TARGET_HOME_DIR:-}
 TARGET_WORKSPACE_DIR=${TARGET_WORKSPACE_DIR:-}
 TARGET_STATE_DIR=${TARGET_STATE_DIR:-}
+
+should_use_tracked_config() {
+  case "${USE_TRACKED_CONFIG}" in
+    1|true|TRUE|yes|YES|on|ON) return 0 ;;
+    0|false|FALSE|no|NO|off|OFF) return 1 ;;
+    auto)
+      [[ -r "${REPO_CONFIG_PATH}" ]]
+      return
+      ;;
+    *)
+      printf 'Invalid USE_TRACKED_CONFIG value: %s\n' "${USE_TRACKED_CONFIG}" >&2
+      exit 1
+      ;;
+  esac
+}
 
 if [[ "${EUID}" -ne 0 ]]; then
   printf 'Run as root, for example:\n  sudo %s\n' "$0" >&2
@@ -65,11 +82,15 @@ install -m 644 "${SCRIPT_DIR}/podman.socket.override.conf" "${INSTALL_ROOT}/podm
 install -m 644 "${SCRIPT_DIR}/templates/lemon-podman-proxy.socket" "${INSTALL_ROOT}/templates/lemon-podman-proxy.socket"
 install -m 644 "${SCRIPT_DIR}/templates/lemon-podman-proxy.service" "${INSTALL_ROOT}/templates/lemon-podman-proxy.service"
 
-cat > "${CONFIG_PATH}" <<EOF
+if should_use_tracked_config; then
+  install -m 644 "${REPO_CONFIG_PATH}" "${CONFIG_PATH}"
+else
+  cat > "${CONFIG_PATH}" <<EOF
 PODMAN_SERVICE_URL=unix://${TARGET_SHARED_SOCKET_PATH}
 WORKSPACE_DIR=${TARGET_WORKSPACE_DIR}
 STATE_DIR=${TARGET_STATE_DIR}
 EOF
+fi
 
 ln -sfn "${INSTALL_ROOT}/${COMMAND_NAME}" "${BIN_DIR}/${COMMAND_NAME}"
 

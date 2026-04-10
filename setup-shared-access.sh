@@ -11,7 +11,7 @@
 # Standalone: cannot source lib/*.sh (runs as root independently).
 set -euo pipefail
 
-OWNER_USER=${OWNER_USER:-youwei}
+OWNER_USER=${OWNER_USER:-${SUDO_USER:-}}
 SHARED_GROUP=${SHARED_GROUP:-claude}
 HOME_DIR=${HOME_DIR:-}
 WORKSPACE_DIR=${WORKSPACE_DIR:-}
@@ -28,7 +28,15 @@ _is_truthy() {
 }
 
 usage() {
-  local display_home_dir="${HOME_DIR:-/home/${OWNER_USER}}"
+  local display_owner_user="${OWNER_USER:-<required>}"
+  local display_home_dir="${HOME_DIR:-}"
+  if [[ -z "${display_home_dir}" ]]; then
+    if [[ -n "${OWNER_USER}" ]]; then
+      display_home_dir="/home/${OWNER_USER}"
+    else
+      display_home_dir="<owner-home>"
+    fi
+  fi
   local display_workspace_dir="${WORKSPACE_DIR:-${display_home_dir}/code}"
   cat <<EOF
 Usage:
@@ -45,7 +53,7 @@ Options:
   --help
 
 Defaults:
-  OWNER_USER=${OWNER_USER}
+  OWNER_USER=${display_owner_user}
   SHARED_GROUP=${SHARED_GROUP}
   HOME_DIR=${display_home_dir}
   WORKSPACE_DIR=${display_workspace_dir}
@@ -247,6 +255,11 @@ fi
 
 if [[ "${EUID}" -ne 0 ]]; then
   printf 'Run as root, for example:\n  sudo %s --repair-all\n' "$0" >&2
+  exit 1
+fi
+
+if [[ -z "${OWNER_USER}" ]]; then
+  printf 'Owner user not set. Re-run with sudo or pass --owner <user>.\n' >&2
   exit 1
 fi
 
