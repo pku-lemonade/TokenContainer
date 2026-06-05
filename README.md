@@ -143,6 +143,8 @@ Common settings:
 
 The real `lemon.conf` is machine-local and ignored by Git.
 
+System installs generate their installed `lemon.conf` by default so shared users target the owner-managed Podman socket. To install a specific config file instead, run `USE_TRACKED_CONFIG=true sudo ./install-system.sh`.
+
 ## Shared Machines
 
 TokenContainer can run as one owner-managed container for multiple local users. This is useful on shared development servers where users should work in the same mounted workspace without creating root-owned files.
