@@ -4,7 +4,7 @@
 #           show_repair_help, run_shared_workspace_repair
 # Depends on: common.sh (require_cmd), container.sh (container_is_running),
 #             git.sh (ensure_container_git_shared_access)
-# Globals read: SHARED_SOCKET_GROUP, STATE_DIR, HOME, SHARED_SOCKET_DIR,
+# Globals read: SHARED_SOCKET_GROUP, CLAUDE_STATE_DIR, HOME, SHARED_SOCKET_DIR,
 #               SYSTEMD_SOCKET_OVERRIDE_DIR, SYSTEMD_SOCKET_OVERRIDE_PATH,
 #               SHARED_SOCKET_PATH, SYSTEMD_PROXY_UNIT_DIR,
 #               SYSTEMD_PROXY_SOCKET_UNIT_NAME, SYSTEMD_PROXY_SOCKET_UNIT_PATH,
@@ -16,8 +16,8 @@ apply_shared_state_acls() {
 
   require_cmd setfacl
 
-  if [[ "${STATE_DIR}" == "${HOME}"/* ]]; then
-    local current="${STATE_DIR}"
+  if [[ "${CLAUDE_STATE_DIR}" == "${HOME}"/* ]]; then
+    local current="${CLAUDE_STATE_DIR}"
     while :; do
       setfacl -m "g:${SHARED_SOCKET_GROUP}:x" "${current}"
       [[ "${current}" == "${HOME}" ]] && break
@@ -25,10 +25,10 @@ apply_shared_state_acls() {
     done
   fi
 
-  setfacl -R -m "g:${SHARED_SOCKET_GROUP}:rX" "${STATE_DIR}"
+  setfacl -R -m "g:${SHARED_SOCKET_GROUP}:rX" "${CLAUDE_STATE_DIR}"
   while IFS= read -r -d '' dir; do
     setfacl -m "d:g:${SHARED_SOCKET_GROUP}:rX" "${dir}"
-  done < <(find "${STATE_DIR}" -type d -print0)
+  done < <(find "${CLAUDE_STATE_DIR}" -type d -print0)
 }
 
 resolve_default_podman_socket_path() {
@@ -106,7 +106,7 @@ share_setup() {
   printf 'Shared Podman socket enabled at: %s\n' "${SHARED_SOCKET_PATH}"
   if [[ -n "${SHARED_SOCKET_GROUP}" ]]; then
     printf 'Socket access is restricted via ACL to group: %s\n' "${SHARED_SOCKET_GROUP}"
-    printf 'Claude state is group-readable at: %s\n' "${STATE_DIR}"
+    printf 'Claude state is group-readable at: %s\n' "${CLAUDE_STATE_DIR}"
   fi
   printf 'If you want the socket to survive logout, also run:\n'
   printf '  sudo loginctl enable-linger %s\n' "${USER}"
@@ -130,7 +130,7 @@ EOF
 show_repair_help() {
   cat <<EOF
 Usage:
-  ./claude.sh repair [setup-shared-access options...] [member...]
+  ./lemon.sh repair [setup-shared-access options...] [member...]
 
 What it does:
   1. runs sudo ./setup-shared-access.sh --repair-all ...

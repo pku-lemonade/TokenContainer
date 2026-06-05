@@ -71,7 +71,7 @@ install -d -m 755 \
   "${INSTALL_ROOT}/lib/container-scripts" \
   "${INSTALL_ROOT}/templates" \
   "${BIN_DIR}"
-install -m 755 "${SCRIPT_DIR}/claude.sh" "${INSTALL_ROOT}/${COMMAND_NAME}"
+install -m 755 "${SCRIPT_DIR}/lemon.sh" "${INSTALL_ROOT}/${COMMAND_NAME}"
 install -m 644 "${SCRIPT_DIR}/lib/common.sh" "${INSTALL_ROOT}/lib/common.sh"
 install -m 644 "${SCRIPT_DIR}/lib/terminal.sh" "${INSTALL_ROOT}/lib/terminal.sh"
 install -m 644 "${SCRIPT_DIR}/lib/git.sh" "${INSTALL_ROOT}/lib/git.sh"

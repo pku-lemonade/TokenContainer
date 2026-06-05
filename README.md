@@ -1,6 +1,6 @@
 # TokenContainer
 
-TokenContainer is a Podman-based development container for Claude Code and Codex. It gives coding agents a repeatable Linux workspace with Claude Code, Codex CLI, PDF and TeX tooling, diagram utilities, nested container CLIs, and common developer tools preinstalled. The installed command is still named `lemon` for compatibility.
+TokenContainer is a Podman-based development container for Claude Code and Codex. It gives coding agents a repeatable Linux workspace with Claude Code, Codex CLI, PDF and TeX tooling, diagram utilities, nested container CLIs, and common developer tools preinstalled. The installed command is named `lemon`.
 
 TokenContainer is designed for trusted local or shared machines where the container is the safety boundary. Claude is launched with `--dangerously-skip-permissions` by default so it can work smoothly inside the isolated container.
 
@@ -9,7 +9,7 @@ TokenContainer is designed for trusted local or shared machines where the contai
 - Claude Code and Codex CLI in the same image.
 - Rootless Podman lifecycle wrapper with `build`, `run`, `up`, `shell`, `logs`, and `status` commands.
 - Mounted workspace with matching host-to-container working directory resolution.
-- Persistent Claude state under the configured `STATE_DIR`.
+- Persistent Claude and Codex state under separately configured host directories.
 - Built-in tools for PDF extraction, TeX builds, diagrams, HDL/debug work, nested container workflows, and general command-line development.
 - Optional shared-machine mode for teams using one owner-managed container and workspace.
 - Composable Dockerfile targets for smaller or fuller images.
@@ -135,7 +135,9 @@ Common settings:
 - `CONTAINER_NAME`: running container name, default `claude-dev`.
 - `DOCKERFILE_TARGET`: Dockerfile target, default `full`.
 - `WORKSPACE_DIR`: host workspace mounted at `/workspace`.
-- `STATE_DIR`: host directory for persisted Claude state.
+- `STATE_DIR`: host directory for TokenContainer runtime data and the default Claude state parent.
+- `CLAUDE_STATE_DIR`: host directory for persisted Claude state, default `${STATE_DIR}`.
+- `CODEX_STATE_DIR`: host directory mounted as Codex state, default `${HOME}/.codex`.
 - `HOST_DATA_SHARE_DIR`: optional extra host directory to bind mount.
 - `PODMAN_SERVICE_URL`: optional Podman service socket for shared or remote Podman access.
 
@@ -151,7 +153,7 @@ Owner setup:
 sudo ./install-system.sh
 lemon up
 sudo ./setup-shared-access.sh <shared-user>
-SHARED_SOCKET_GROUP=claude ./claude.sh share-setup
+SHARED_SOCKET_GROUP=claude ./lemon.sh share-setup
 sudo loginctl enable-linger "$USER"
 ```
 
@@ -175,10 +177,10 @@ TokenContainer is intentionally convenient for agentic coding. Claude Code is la
 
 Use TokenContainer only with trusted workspaces and host mounts. Avoid mounting secrets or directories that the agent should not read or modify. Recreating the container preserves configured host-mounted state, but it will stop active processes inside the container.
 
-Codex is installed in the image, but Codex state is not currently persisted by default. Claude state is mounted from `STATE_DIR`.
+Claude state is mounted from `CLAUDE_STATE_DIR`, which defaults to `STATE_DIR`. Codex state is mounted from `CODEX_STATE_DIR`, which defaults to your host `${HOME}/.codex`.
 
 ## Repository Notes
 
 This repository is public-facing but does not currently include a reuse license. Until a license is added, do not assume permission to redistribute or reuse the code beyond what the hosting platform permits.
 
-Implementation names such as `lemon`, `claude-dev`, and `lemon.defaults.conf` are kept for compatibility.
+Implementation names such as `claude-dev` may still appear in default image and container names.

@@ -47,24 +47,26 @@ source "${SCRIPT_DIR}/lib/share.sh"
 usage() {
   cat <<EOF
 Usage:
-  ./claude.sh [claude args...]
-  ./claude.sh up
-  ./claude.sh build
-  ./claude.sh run
-  ./claude.sh shell
-  ./claude.sh claude [args...]
-  ./claude.sh status
-  ./claude.sh ps
-  ./claude.sh kill <session-id|pid>
-  ./claude.sh logs
-  ./claude.sh stop
-  ./claude.sh repair [setup-shared-access options...] [member...]
-  ./claude.sh share-setup
-  ./claude.sh share-info
+  ./lemon.sh [claude args...]
+  ./lemon.sh up
+  ./lemon.sh build
+  ./lemon.sh run
+  ./lemon.sh shell
+  ./lemon.sh claude [args...]
+  ./lemon.sh status
+  ./lemon.sh ps
+  ./lemon.sh kill <session-id|pid>
+  ./lemon.sh logs
+  ./lemon.sh stop
+  ./lemon.sh repair [setup-shared-access options...] [member...]
+  ./lemon.sh share-setup
+  ./lemon.sh share-info
 
 Defaults:
   WORKSPACE_DIR=${WORKSPACE_DIR}
   STATE_DIR=${STATE_DIR}
+  CLAUDE_STATE_DIR=${CLAUDE_STATE_DIR}
+  CODEX_STATE_DIR=${CODEX_STATE_DIR}
   HOST_DATA_SHARE_DIR=${HOST_DATA_SHARE_DIR}
   CONTAINER_DATA_SHARE_DIR=${CONTAINER_DATA_SHARE_DIR}
   SHARED_SOCKET_PATH=${SHARED_SOCKET_PATH}

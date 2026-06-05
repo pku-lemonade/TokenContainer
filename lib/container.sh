@@ -8,7 +8,8 @@
 #             git.sh (ensure_container_git_shared_access)
 # Globals read: IMAGE_NAME, CONTAINER_NAME, DOCKERFILE_TARGET,
 #               CONTAINER_EXEC_USER, CONTAINER_EXEC_HOME,
-#               WORKSPACE_DIR, CONTAINER_WORKSPACE_DIR, STATE_DIR, HOST_DATA_SHARE_DIR,
+#               WORKSPACE_DIR, CONTAINER_WORKSPACE_DIR, CLAUDE_STATE_DIR,
+#               CODEX_STATE_DIR, HOST_DATA_SHARE_DIR,
 #               CONTAINER_DATA_SHARE_DIR, SCRIPT_DIR, TZ_NAME, PODMAN_NETWORK,
 #               HOST_TERM, HOST_COLORTERM, CONTAINER_TERMINFO_DIR
 
@@ -44,9 +45,9 @@ run_container() {
     exit 1
   fi
 
-  mkdir -p "${STATE_DIR}/.claude"
-  if [[ ! -e "${STATE_DIR}/.claude.json" || ! -s "${STATE_DIR}/.claude.json" ]]; then
-    printf '{}\n' > "${STATE_DIR}/.claude.json"
+  mkdir -p "${CLAUDE_STATE_DIR}/.claude" "${CODEX_STATE_DIR}"
+  if [[ ! -e "${CLAUDE_STATE_DIR}/.claude.json" || ! -s "${CLAUDE_STATE_DIR}/.claude.json" ]]; then
+    printf '{}\n' > "${CLAUDE_STATE_DIR}/.claude.json"
   fi
 
   local host_terminfo_dir=""
@@ -74,8 +75,9 @@ run_container() {
     -e "HOST_COLORTERM=${HOST_COLORTERM}"
     -e "CONTAINER_TERMINFO_DIR=${CONTAINER_TERMINFO_DIR}"
     -v "${WORKSPACE_DIR}:${CONTAINER_WORKSPACE_DIR}"
-    -v "${STATE_DIR}/.claude:${CONTAINER_EXEC_HOME}/.claude"
-    -v "${STATE_DIR}/.claude.json:${CONTAINER_EXEC_HOME}/.claude.json"
+    -v "${CLAUDE_STATE_DIR}/.claude:${CONTAINER_EXEC_HOME}/.claude"
+    -v "${CLAUDE_STATE_DIR}/.claude.json:${CONTAINER_EXEC_HOME}/.claude.json"
+    -v "${CODEX_STATE_DIR}:${CONTAINER_EXEC_HOME}/.codex"
   )
 
   if [[ -n "${HOST_DATA_SHARE_DIR:-}" ]]; then
