@@ -4,7 +4,7 @@
 #           prepare_runtime_terminfo_dir, resolve_host_terminfo_dir,
 #           container_supports_term, select_exec_term
 # Depends on: common.sh (podman_cmd)
-# Globals read: HOST_TERM, TERM, STATE_DIR, HOST_TERMINFO_DIR, TERMINFO, HOME,
+# Globals read: HOST_TERM, TERM, LEMON_RUNTIME_DIR, HOST_TERMINFO_DIR, TERMINFO, HOME,
 #               CONTAINER_NAME, CONTAINER_TERMINFO_DIR
 
 capture_tty_state() {
@@ -43,8 +43,8 @@ prepare_runtime_terminfo_dir() {
   local term="${HOST_TERM:-${TERM:-}}"
   [[ -n "${term}" ]] || return 1
 
-  local override_parent="${STATE_DIR}"
-  local override_dir="${STATE_DIR}/terminfo-host"
+  local override_parent="${LEMON_RUNTIME_DIR}"
+  local override_dir="${LEMON_RUNTIME_DIR}/terminfo-host"
 
   if [[ -d "${override_dir}" ]]; then
     printf '%s\n' "${override_dir}"

@@ -135,8 +135,8 @@ Common settings:
 - `CONTAINER_NAME`: running container name, default `claude-dev`.
 - `DOCKERFILE_TARGET`: Dockerfile target, default `full`.
 - `WORKSPACE_DIR`: host workspace mounted at `/workspace`.
-- `STATE_DIR`: host directory for TokenContainer runtime data and the default Claude state parent.
-- `CLAUDE_STATE_DIR`: host directory for persisted Claude state, default `${STATE_DIR}`.
+- `LEMON_RUNTIME_DIR`: host directory for TokenContainer runtime data such as generated terminfo.
+- `CLAUDE_STATE_DIR`: host directory mounted as Claude state, default `${HOME}/.claude`; `${CLAUDE_STATE_DIR}.json` is mounted as `/home/node/.claude.json`.
 - `CODEX_STATE_DIR`: host directory mounted as Codex state, default `${HOME}/.codex`.
 - `HOST_DATA_SHARE_DIR`: optional extra host directory to bind mount.
 - `PODMAN_SERVICE_URL`: optional Podman service socket for shared or remote Podman access.
@@ -177,7 +177,7 @@ TokenContainer is intentionally convenient for agentic coding. Claude Code is la
 
 Use TokenContainer only with trusted workspaces and host mounts. Avoid mounting secrets or directories that the agent should not read or modify. Recreating the container preserves configured host-mounted state, but it will stop active processes inside the container.
 
-Claude state is mounted from `CLAUDE_STATE_DIR`, which defaults to `STATE_DIR`. Codex state is mounted from `CODEX_STATE_DIR`, which defaults to your host `${HOME}/.codex`.
+Claude state is mounted from `CLAUDE_STATE_DIR`, which defaults to your host `${HOME}/.claude`; `${CLAUDE_STATE_DIR}.json` is mounted as `/home/node/.claude.json`. Codex state is mounted from `CODEX_STATE_DIR`, which defaults to your host `${HOME}/.codex`.
 
 ## Repository Notes
 

@@ -7,12 +7,12 @@
 # Host workspace mounted at /workspace in the container.
 WORKSPACE_DIR=${HOME}/code
 
-# Host directory for TokenContainer runtime data.
-STATE_DIR=${HOME}/.local/share/lemon
+# Host directory for TokenContainer runtime data such as generated terminfo.
+LEMON_RUNTIME_DIR=${HOME}/.local/share/lemon
 
 # Agent state directories mounted into the container.
-# Claude keeps the historical default under STATE_DIR; Codex uses your local user config.
-# CLAUDE_STATE_DIR=${STATE_DIR}
+# Claude's companion JSON file is taken from "${CLAUDE_STATE_DIR}.json".
+# CLAUDE_STATE_DIR=${HOME}/.claude
 # CODEX_STATE_DIR=${HOME}/.codex
 
 # Optional image/container overrides.
