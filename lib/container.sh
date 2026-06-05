@@ -5,7 +5,8 @@
 # Depends on: common.sh (podman_cmd, current_podman_target),
 #             terminal.sh (resolve_host_terminfo_dir),
 #             git.sh (ensure_container_git_shared_access)
-# Globals read: IMAGE_NAME, CONTAINER_NAME, CONTAINER_EXEC_USER, CONTAINER_EXEC_HOME,
+# Globals read: IMAGE_NAME, CONTAINER_NAME, DOCKERFILE_TARGET,
+#               CONTAINER_EXEC_USER, CONTAINER_EXEC_HOME,
 #               WORKSPACE_DIR, CONTAINER_WORKSPACE_DIR, STATE_DIR, HOST_DATA_SHARE_DIR,
 #               CONTAINER_DATA_SHARE_DIR, SCRIPT_DIR, TZ_NAME, PODMAN_NETWORK,
 #               HOST_TERM, HOST_COLORTERM, CONTAINER_TERMINFO_DIR
@@ -23,6 +24,7 @@ build_image() {
   build_args+=(
     --file "${SCRIPT_DIR}/Dockerfile"
     --build-arg "TZ=${TZ_NAME}"
+    --target "${DOCKERFILE_TARGET}"
     --tag "${IMAGE_NAME}"
     "${SCRIPT_DIR}"
   )

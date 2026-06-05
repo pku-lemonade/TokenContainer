@@ -1,4 +1,4 @@
-FROM node:trixie
+FROM node:trixie AS base
 
 ARG TZ=America/Los_Angeles
 
@@ -6,7 +6,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PATH=/home/node/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     LANG=C.UTF-8 \
     TZ="${TZ}" \
-    SHELL=/bin/bash
+    SHELL=/bin/bash \
+    NPM_CONFIG_UPDATE_NOTIFIER=false
 
 # Proxy: both UPPER_CASE (standard) and lower_case (curl, wget, Python requests)
 # variants are needed because different tools check different cases.
@@ -25,29 +26,11 @@ ENV http_proxy=${HTTP_PROXY} \
     all_proxy=${ALL_PROXY} \
     no_proxy=${NO_PROXY}
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    ca-certificates \
-    cmake \
-    curl \
-    gh \
-    git \
-    jq \
-    less \
-    openssh-client \
-    procps \
-    python3 \
-    python3-pip \
-    ripgrep \
-    sudo \
-    tini \
-    tzdata \
-    unzip \
-    vim \
-    wget \
+COPY --chmod=0755 docker/install-apt-packages.sh /usr/local/bin/install-apt-packages
+COPY docker/apt/base.txt /tmp/apt/base.txt
+RUN install-apt-packages /tmp/apt/base.txt \
  && ln -snf "/usr/share/zoneinfo/${TZ}" /etc/localtime \
- && echo "${TZ}" > /etc/timezone \
- && rm -rf /var/lib/apt/lists/*
+ && echo "${TZ}" > /etc/timezone
 
 # Optional observability (langfuse) and SOCKS proxy support (httpx).
 # Pin to specific versions if reproducible builds are needed.
@@ -68,6 +51,14 @@ RUN curl -fsSL https://claude.ai/install.sh | bash \
 
 USER root
 
+RUN npm install -g @openai/codex@latest
+
+USER node
+
+RUN codex --version
+
+USER root
+
 # Create a "noalt" terminal variant that strips smcup/rmcup (alternate screen
 # buffer switching). This preserves session output in the terminal scrollback
 # when Claude Code exits.
@@ -82,3 +73,36 @@ WORKDIR /workspace
 
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["bash"]
+
+FROM base AS pdf
+
+USER root
+COPY docker/apt/pdf.txt /tmp/apt/pdf.txt
+RUN install-apt-packages /tmp/apt/pdf.txt
+
+USER node
+
+FROM pdf AS tex-debian
+
+USER root
+COPY docker/apt/tex-debian.txt /tmp/apt/tex-debian.txt
+RUN install-apt-packages /tmp/apt/tex-debian.txt
+
+USER node
+
+FROM tex-debian AS full
+
+USER root
+COPY docker/apt/cli.txt /tmp/apt/cli.txt
+RUN install-apt-packages /tmp/apt/cli.txt
+
+COPY docker/apt/containers.txt /tmp/apt/containers.txt
+RUN install-apt-packages /tmp/apt/containers.txt
+
+COPY docker/apt/diagrams.txt /tmp/apt/diagrams.txt
+RUN install-apt-packages /tmp/apt/diagrams.txt
+
+COPY docker/apt/hdl-debug.txt /tmp/apt/hdl-debug.txt
+RUN install-apt-packages /tmp/apt/hdl-debug.txt
+
+USER node

@@ -22,6 +22,7 @@ lemon -c
 
 What it does by default:
 - Launches Claude inside the running `claude-dev` container.
+- Includes Claude Code and Codex CLI in the image.
 - Starts in the matching `/workspace/...` subdirectory when your host cwd is under the mounted workspace.
 - Runs Claude as container user `node`, with Claude state at `/home/node/.claude`.
 - Also bind-mounts `/data/share` at `/data/share` when that host directory exists.
@@ -60,6 +61,7 @@ sudo loginctl enable-linger "$USER"
 
 What that sets up:
 - Image and container: `claude-dev`
+- Dockerfile target: `full`
 - Host workspace: `/home/<owner>/code`
 - Host Claude state: `/home/<owner>/.local/share/lemon`
 - Shared Podman socket: `/var/tmp/podman/<owner>.sock`
@@ -100,6 +102,15 @@ The intended model is:
 - [`install-system.sh`](./install-system.sh) reuses the tracked `lemon.conf` automatically when it exists.
 - Avoid per-user environment injection unless you explicitly want it.
 - Override the extra shared-data mount with `HOST_DATA_SHARE_DIR` and `CONTAINER_DATA_SHARE_DIR` if you do not want the default `/data/share:/data/share` bind.
+- Override `DOCKERFILE_TARGET` if you want a smaller image. Available targets are `base`, `pdf`, `tex-debian`, and `full`.
+
+Docker image composition:
+- Package groups live under [`docker/apt`](./docker/apt) so common layers can be reused independently.
+- `base` contains Claude, Codex, and core development tools.
+- `pdf` adds Poppler, MuPDF, and `pdf2svg`.
+- `tex-debian` adds the Debian TeX Live packages used by the current environment.
+- `full` adds the general CLI, diagram/font, HDL/debug, and nested container tools.
+- There are upstream TeX Live images such as `texlive/texlive`, but this image stays on `node:trixie` so the `node` user, npm, Claude, Codex, and Debian package graph remain predictable. The TeX layer is isolated instead of copying TeX trees across unrelated bases, so it can be rebuilt or swapped later without disturbing the base agent image.
 
 Relevant scripts:
 - [`claude.sh`](./claude.sh): main wrapper used both locally and when installed as `lemon`

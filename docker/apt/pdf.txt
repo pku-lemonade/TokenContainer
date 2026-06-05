@@ -1,0 +1,3 @@
+mupdf-tools
+pdf2svg
+poppler-utils

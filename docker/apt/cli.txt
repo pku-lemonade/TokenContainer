@@ -1,0 +1,15 @@
+bat
+bzip2
+fd-find
+file
+fzf
+gnupg
+locales
+mercurial
+net-tools
+shellcheck
+shfmt
+subversion
+tmux
+xz-utils
+zip

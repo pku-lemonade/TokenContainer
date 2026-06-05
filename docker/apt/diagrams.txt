@@ -1,0 +1,6 @@
+fonts-inconsolata
+fonts-inter
+fonts-liberation
+fonts-noto-cjk
+graphviz
+plantuml
