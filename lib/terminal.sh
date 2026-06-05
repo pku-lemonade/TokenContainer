@@ -45,7 +45,13 @@ prepare_runtime_terminfo_dir() {
 
   local override_parent="${STATE_DIR}"
   local override_dir="${STATE_DIR}/terminfo-host"
-  mkdir -p "${override_parent}"
+
+  if [[ -d "${override_dir}" ]]; then
+    printf '%s\n' "${override_dir}"
+    return 0
+  fi
+
+  mkdir -p "${override_parent}" 2>/dev/null || return 1
 
   local tmp_dir=""
   tmp_dir=$(mktemp -d "${override_parent}/terminfo-host.tmp.XXXXXX")
