@@ -1,0 +1,16 @@
+# Machine-local TokenContainer configuration.
+# Copy this file to lemon.conf and edit values for your host.
+
+# Optional: point lemon at a specific Podman service socket.
+# PODMAN_SERVICE_URL=unix:///var/tmp/podman/<owner>.sock
+
+# Host workspace mounted at /workspace in the container.
+WORKSPACE_DIR=${HOME}/code
+
+# Host directory for persisted Claude state and TokenContainer runtime data.
+STATE_DIR=${HOME}/.local/share/lemon
+
+# Optional image/container overrides.
+# IMAGE_NAME=claude-dev
+# CONTAINER_NAME=claude-dev
+# DOCKERFILE_TARGET=full

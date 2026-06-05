@@ -85,6 +85,7 @@ install -m 755 "${SCRIPT_DIR}/setup-shared-access.sh" "${INSTALL_ROOT}/setup-sha
 install -m 755 "${SCRIPT_DIR}/docker/install-apt-packages.sh" "${INSTALL_ROOT}/docker/install-apt-packages.sh"
 install -m 644 "${SCRIPT_DIR}"/docker/apt/*.txt "${INSTALL_ROOT}/docker/apt/"
 install -m 644 "${SCRIPT_DIR}/lemon.defaults.conf" "${INSTALL_ROOT}/lemon.defaults.conf"
+install -m 644 "${SCRIPT_DIR}/lemon.conf.example" "${INSTALL_ROOT}/lemon.conf.example"
 install -m 644 "${SCRIPT_DIR}/Dockerfile" "${INSTALL_ROOT}/Dockerfile"
 install -m 644 "${SCRIPT_DIR}/README.md" "${INSTALL_ROOT}/README.md"
 install -m 644 "${SCRIPT_DIR}/podman.socket.override.conf" "${INSTALL_ROOT}/podman.socket.override.conf"

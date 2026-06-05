@@ -4,6 +4,9 @@
 .codex/
 
 # Machine-local overrides
+lemon.conf
+restore-this-server.sh
+server-backup/
 .env
 .env.*
 !.env.example

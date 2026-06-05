@@ -1,136 +1,184 @@
-# Lemon
+# TokenContainer
 
-Lemon runs Claude Code inside a shared Podman container with a mounted workspace.
+TokenContainer is a Podman-based development container for Claude Code and Codex. It gives coding agents a repeatable Linux workspace with Claude Code, Codex CLI, PDF and TeX tooling, diagram utilities, nested container CLIs, and common developer tools preinstalled. The installed command is still named `lemon` for compatibility.
 
-## User
+TokenContainer is designed for trusted local or shared machines where the container is the safety boundary. Claude is launched with `--dangerously-skip-permissions` by default so it can work smoothly inside the isolated container.
 
-Install the command once:
+## Features
+
+- Claude Code and Codex CLI in the same image.
+- Rootless Podman lifecycle wrapper with `build`, `run`, `up`, `shell`, `logs`, and `status` commands.
+- Mounted workspace with matching host-to-container working directory resolution.
+- Persistent Claude state under the configured `STATE_DIR`.
+- Built-in tools for PDF extraction, TeX builds, diagrams, HDL/debug work, nested container workflows, and general command-line development.
+- Optional shared-machine mode for teams using one owner-managed container and workspace.
+- Composable Dockerfile targets for smaller or fuller images.
+
+## Quick Start
+
+Install TokenContainer's `lemon` command:
 
 ```sh
-cd ~/code/claude-dev-container
+git clone <repo-url> TokenContainer
+cd TokenContainer
 sudo ./install-system.sh
 ```
 
-Normal use:
+Build and start the container:
+
+```sh
+lemon up
+```
+
+Launch Claude Code in the container:
 
 ```sh
 lemon
-lemon --help
-lemon -r
-lemon -c
 ```
 
-What it does by default:
-- Launches Claude inside the running `claude-dev` container.
-- Includes Claude Code and Codex CLI in the image.
-- Starts in the matching `/workspace/...` subdirectory when your host cwd is under the mounted workspace.
-- Runs Claude as container user `node`, with Claude state at `/home/node/.claude`.
-- Also bind-mounts `/data/share` at `/data/share` when that host directory exists.
-- Passes through normal Claude CLI flags.
-- Adds `--dangerously-skip-permissions` to every Claude launch.
-
-Useful commands:
+Open a shell in the container:
 
 ```sh
-lemon status
-lemon ps
-lemon kill <session-id>
 lemon shell
-lemon logs
-lemon stop
 ```
 
-Session recovery:
-- `lemon -r` opens Claude's built-in resume picker for persisted sessions.
-- `lemon -c` continues the most recent conversation in the current directory.
-- `lemon ps` shows live Claude sessions with exact `sessionId`, last activity, title/prompt, and cwd.
-- `lemon kill <session-id>` or `lemon kill <pid>` stops a live Claude process. Add `--force` to send `SIGKILL`.
-
-## Admin / Config
-
-Initial setup on the owner machine:
+## Daily Use
 
 ```sh
-cd ~/code/claude-dev-container
-./claude.sh up
+lemon                 # launch Claude Code
+lemon -r              # open Claude's resume picker
+lemon -c              # continue the most recent conversation in this directory
+lemon shell           # open an interactive container shell
+lemon ps              # list live Claude sessions
+lemon kill <session>  # stop a live Claude session by session ID or PID
+lemon status          # show the container status
+lemon logs            # show container logs
+lemon stop            # stop the container
+```
+
+When launched from a directory under `WORKSPACE_DIR`, TokenContainer starts in the corresponding `/workspace/...` path inside the container.
+
+## Updating
+
+Install updated wrapper files first:
+
+```sh
+cd TokenContainer
 sudo ./install-system.sh
+```
+
+Build the new image without interrupting active sessions:
+
+```sh
+lemon build
+```
+
+Drain active sessions before replacing the running container:
+
+```sh
+lemon ps
+lemon run
+```
+
+`lemon up` is shorthand for `lemon build` followed by `lemon run`. Because `run` replaces the running container, use it only when active sessions and long-running jobs can be interrupted.
+
+## Image Targets
+
+`DOCKERFILE_TARGET` controls which Dockerfile stage is built. The default is `full`.
+
+```sh
+DOCKERFILE_TARGET=base lemon build
+DOCKERFILE_TARGET=pdf lemon build
+DOCKERFILE_TARGET=tex-debian lemon build
+DOCKERFILE_TARGET=full lemon build
+```
+
+Targets:
+
+- `base`: Claude Code, Codex CLI, and core development tools.
+- `pdf`: `base` plus Poppler, MuPDF, and `pdf2svg`.
+- `tex-debian`: `pdf` plus Debian TeX Live packages.
+- `full`: `tex-debian` plus general CLI tools, fonts, diagrams, HDL/debug tools, Docker, Podman, and Skopeo.
+
+Package groups live in [`docker/apt`](./docker/apt). The image stays based on `node:trixie` so Node, npm, the `node` user, Claude, Codex, and Debian packages remain predictable.
+
+## Included Tools
+
+The default `full` image includes:
+
+- Agent CLIs: Claude Code, Codex CLI.
+- Core development: Git, GitHub CLI, Python, Node, npm, CMake, build tools, jq, ripgrep, Vim, curl, wget.
+- PDF and document processing: Poppler tools, MuPDF tools, `pdf2svg`.
+- TeX and publishing: selected Debian TeX Live packages, including LaTeX, publishers, science, fonts, BibTeX extras, and LuaTeX.
+- Diagrams and fonts: Graphviz, PlantUML, Inter, Inconsolata, Liberation, Noto CJK.
+- Containers: Docker CLI/daemon package, Podman, Skopeo.
+- Debug and HDL: GDB, Icarus Verilog, Verilator.
+- Shell quality-of-life: tmux, fzf, fd, bat, shellcheck, shfmt, zip/unzip, xz, bzip2.
+
+## Configuration
+
+Configuration files are loaded in this order:
+
+1. [`lemon.defaults.conf`](./lemon.defaults.conf)
+2. `/etc/lemon.conf`
+3. `lemon.conf` next to the installed command
+
+Copy the example config when you need machine-local values:
+
+```sh
+cp lemon.conf.example lemon.conf
+```
+
+Common settings:
+
+- `IMAGE_NAME`: image tag, default `claude-dev`.
+- `CONTAINER_NAME`: running container name, default `claude-dev`.
+- `DOCKERFILE_TARGET`: Dockerfile target, default `full`.
+- `WORKSPACE_DIR`: host workspace mounted at `/workspace`.
+- `STATE_DIR`: host directory for persisted Claude state.
+- `HOST_DATA_SHARE_DIR`: optional extra host directory to bind mount.
+- `PODMAN_SERVICE_URL`: optional Podman service socket for shared or remote Podman access.
+
+The real `lemon.conf` is machine-local and ignored by Git.
+
+## Shared Machines
+
+TokenContainer can run as one owner-managed container for multiple local users. This is useful on shared development servers where users should work in the same mounted workspace without creating root-owned files.
+
+Owner setup:
+
+```sh
+sudo ./install-system.sh
+lemon up
 sudo ./setup-shared-access.sh <shared-user>
 SHARED_SOCKET_GROUP=claude ./claude.sh share-setup
 sudo loginctl enable-linger "$USER"
 ```
 
-What that sets up:
-- Image and container: `claude-dev`
-- Dockerfile target: `full`
-- Host workspace: `/home/<owner>/code`
-- Host Claude state: `/home/<owner>/.local/share/lemon`
-- Shared Podman socket: `/var/tmp/podman/<owner>.sock`
-- Shared local group: `claude`
-- Shared workspace permissions and Git settings so repos can be used across `claude` users
-- The container runs as `node` with preserved host supplementary groups to avoid root-owned workspace drift
-- `share-setup` grants the shared group read access to the mounted Claude state under `STATE_DIR`
-- The owner's default rootless Podman socket remains available at `%t/podman/podman.sock`, and the shared socket proxies to it
+Shared users need to be added to the configured shared group and start a new login session. They can then use the shared Podman socket through `PODMAN_SERVICE_URL` or the installed configuration.
 
-Repair the shared workspace later with one command:
+Repair shared workspace permissions later:
 
 ```sh
-cd ~/code/claude-dev-container
-./claude.sh repair
+lemon repair
 ```
 
-What `repair` does:
-- Repairs workspace permissions and ACLs recursively
-- Repairs per-user workspace state for existing `claude` members
-- Refreshes shared host Git settings for the workspace
-- Refreshes container Git access state internally if the container is already running
-
-How shared users access it:
-- They do not need `podman system connection add`.
-- They do not need their own container.
-- They do need to be added to group `claude`.
-- After being added to the group, they need a new login session, or `newgrp claude`.
-
-Config files, in load order:
-1. [`lemon.defaults.conf`](./lemon.defaults.conf)
-2. `/etc/lemon.conf`
-3. `lemon.conf` next to the installed script
-
-The intended model is:
-- Keep common defaults in [`lemon.defaults.conf`](./lemon.defaults.conf).
-- Let the installed `lemon.conf` pin machine-specific values such as `PODMAN_SERVICE_URL`, `WORKSPACE_DIR`, and `STATE_DIR`.
-- This private backup repo intentionally tracks [`lemon.conf`](./lemon.conf) with the exact current server values.
-- [`install-system.sh`](./install-system.sh) reuses the tracked `lemon.conf` automatically when it exists.
-- Avoid per-user environment injection unless you explicitly want it.
-- Override the extra shared-data mount with `HOST_DATA_SHARE_DIR` and `CONTAINER_DATA_SHARE_DIR` if you do not want the default `/data/share:/data/share` bind.
-- Override `DOCKERFILE_TARGET` if you want a smaller image. Available targets are `base`, `pdf`, `tex-debian`, and `full`.
-
-Docker image composition:
-- Package groups live under [`docker/apt`](./docker/apt) so common layers can be reused independently.
-- `base` contains Claude, Codex, and core development tools.
-- `pdf` adds Poppler, MuPDF, and `pdf2svg`.
-- `tex-debian` adds the Debian TeX Live packages used by the current environment.
-- `full` adds the general CLI, diagram/font, HDL/debug, and nested container tools.
-- There are upstream TeX Live images such as `texlive/texlive`, but this image stays on `node:trixie` so the `node` user, npm, Claude, Codex, and Debian package graph remain predictable. The TeX layer is isolated instead of copying TeX trees across unrelated bases, so it can be rebuilt or swapped later without disturbing the base agent image.
-
-Relevant scripts:
-- [`claude.sh`](./claude.sh): main wrapper used both locally and when installed as `lemon`
-- [`lib/container-scripts/sessions.py`](./lib/container-scripts/sessions.py): session management for `lemon ps` and `lemon kill` (runs inside the container)
-- [`install-system.sh`](./install-system.sh): installs `lemon` into `/usr/local/bin`
-- [`restore-this-server.sh`](./restore-this-server.sh): restores the exact current single-server setup from this private backup repo
-- [`setup-shared-access.sh`](./setup-shared-access.sh): creates the shared group, fixes `WORKSPACE_DIR` plus top-level workspace directories, normalizes default ACLs, provisions `${WORKSPACE_DIR}/<username>` directories, and supports `--repair-all` for a full recursive repair of existing shared-group members
-
-Notes:
-- The current shared model is one container, one Claude state, many local users.
-- Repo-local Claude settings are also tracked in [`.claude/settings.json`](./.claude/settings.json).
-- Git config injection is off by default. Enable it with `INJECT_HOST_GIT_CONFIG=true` if you want the caller's host `git config --global` to be injected into that session.
-- If you are repairing an existing workspace tree with mixed owners or groups, run `./claude.sh repair` or `sudo ./setup-shared-access.sh --repair-all`. Repair only targets existing shared-group members.
-- Avoid running Git as `root` in the shared workspace. That creates root-owned repo internals and breaks multi-user commits until permissions are repaired.
-- After changing container runtime settings, recreate the container with `./claude.sh run`.
-- Socket access is restricted with ACLs on the shared socket path. This is used instead of `SocketGroup=` because the rootless user socket could not chown the socket group on this machine.
-- `share-setup` keeps the normal rootless socket at `%t/podman/podman.sock` and exposes the shared socket at `/var/tmp/podman/<owner>.sock` through a separate proxy unit.
-
-Exact restore on this server:
+For a full repair of an existing shared tree:
 
 ```sh
-./restore-this-server.sh
+sudo ./setup-shared-access.sh --repair-all
 ```
+
+## Security Model
+
+TokenContainer is intentionally convenient for agentic coding. Claude Code is launched with `--dangerously-skip-permissions` by default, and the container is treated as the trust boundary.
+
+Use TokenContainer only with trusted workspaces and host mounts. Avoid mounting secrets or directories that the agent should not read or modify. Recreating the container preserves configured host-mounted state, but it will stop active processes inside the container.
+
+Codex is installed in the image, but Codex state is not currently persisted by default. Claude state is mounted from `STATE_DIR`.
+
+## Repository Notes
+
+This repository is public-facing but does not currently include a reuse license. Until a license is added, do not assume permission to redistribute or reuse the code beyond what the hosting platform permits.
+
+Implementation names such as `lemon`, `claude-dev`, and `lemon.defaults.conf` are kept for compatibility.
