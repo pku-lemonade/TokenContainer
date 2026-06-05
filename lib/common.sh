@@ -1,6 +1,7 @@
 # common.sh - Shared utilities for lemon CLI
 #
-# Provides: require_cmd, is_truthy, podman_cmd, current_podman_target
+# Provides: require_cmd, is_truthy, podman_cmd, podman_local_cmd,
+#           current_podman_target, podman_service_url_owned_by_current_user
 # Globals read: PODMAN_SERVICE_URL
 #
 # Error convention: library functions return non-zero on failure (never exit).
@@ -24,15 +25,31 @@ podman_cmd() {
   require_cmd podman
 
   local -a podman_args=()
-  if [[ -n "${PODMAN_SERVICE_URL}" ]]; then
+  if [[ -n "${PODMAN_SERVICE_URL:-}" ]]; then
     podman_args+=(--url "${PODMAN_SERVICE_URL}")
   fi
 
   podman "${podman_args[@]}" "$@"
 }
 
+podman_local_cmd() {
+  require_cmd podman
+  podman "$@"
+}
+
+podman_service_url_owned_by_current_user() {
+  [[ "${PODMAN_SERVICE_URL:-}" == unix://* ]] || return 1
+
+  local socket_path="${PODMAN_SERVICE_URL#unix://}"
+  [[ -e "${socket_path}" ]] || return 1
+
+  local socket_uid=""
+  socket_uid=$(stat -c '%u' "${socket_path}" 2>/dev/null || true)
+  [[ -n "${socket_uid}" && "${socket_uid}" == "$(id -u)" ]]
+}
+
 current_podman_target() {
-  if [[ -n "${PODMAN_SERVICE_URL}" ]]; then
+  if [[ -n "${PODMAN_SERVICE_URL:-}" ]]; then
     printf '%s\n' "${PODMAN_SERVICE_URL}"
     return 0
   fi

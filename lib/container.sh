@@ -2,7 +2,8 @@
 #
 # Provides: build_image, run_container, up_container, require_running_container,
 #           container_is_running, show_status, show_logs, stop_container
-# Depends on: common.sh (podman_cmd, current_podman_target),
+# Depends on: common.sh (podman_cmd, podman_local_cmd, current_podman_target,
+#                         podman_service_url_owned_by_current_user),
 #             terminal.sh (resolve_host_terminfo_dir),
 #             git.sh (ensure_container_git_shared_access)
 # Globals read: IMAGE_NAME, CONTAINER_NAME, DOCKERFILE_TARGET,
@@ -90,7 +91,12 @@ run_container() {
     sleep infinity
   )
 
-  podman_cmd "${run_args[@]}"
+  if podman_service_url_owned_by_current_user; then
+    podman_local_cmd "${run_args[@]}"
+  else
+    podman_cmd "${run_args[@]}"
+  fi
+
   ensure_container_git_shared_access
 }
 
