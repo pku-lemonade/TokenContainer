@@ -1,6 +1,5 @@
 # Local tool state
-.claude/*
-!.claude/settings.json
+.claude/
 .codex/
 
 # Machine-local overrides
