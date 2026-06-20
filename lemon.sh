@@ -89,7 +89,7 @@ show_claude_processes() {
     --user "${CONTAINER_EXEC_USER}" \
     -e "HOME=${CONTAINER_EXEC_HOME}" \
     "${CONTAINER_NAME}" \
-    python3 /usr/local/lib/lemon/sessions.py ps --time-zone "${TZ_NAME}"
+    python3 /usr/local/lib/lemon/sessions.py --time-zone "${TZ_NAME}" ps
 }
 
 kill_claude_session() {
