@@ -136,14 +136,14 @@ Common settings:
 - `DOCKERFILE_TARGET`: Dockerfile target, default `full`.
 - `WORKSPACE_DIR`: host workspace mounted at `/workspace`.
 - `LEMON_RUNTIME_DIR`: host directory for TokenContainer runtime data such as generated terminfo.
-- `CLAUDE_STATE_DIR`: host directory mounted as Claude state, default `${HOME}/.claude`; `${CLAUDE_STATE_DIR}.json` is mounted as `/home/node/.claude.json`.
-- `CODEX_STATE_DIR`: host directory mounted as Codex state, default `${HOME}/.codex`.
+- `CLAUDE_STATE_DIR`: host directory mounted as Claude state, default `${SCRIPT_DIR}/.lemon/.claude`; `${CLAUDE_STATE_DIR}.json` is mounted as `/home/node/.claude.json`.
+- `CODEX_STATE_DIR`: host directory mounted as Codex state, default `${SCRIPT_DIR}/.lemon/.codex`.
 - `HOST_DATA_SHARE_DIR`: optional extra host directory to bind mount.
 - `PODMAN_SERVICE_URL`: optional Podman service socket for shared or remote Podman access.
 
 The real `lemon.conf` is machine-local and ignored by Git.
 
-System installs generate their installed `lemon.conf` by default so shared users target the owner-managed Podman socket. To install a specific config file instead, run `USE_TRACKED_CONFIG=true sudo ./install-system.sh`.
+System installs generate their installed `lemon.conf` by default so shared users target the owner-managed Podman socket, then append repo-local `lemon.conf` overrides when that file exists. To install a specific config file exactly, run `USE_TRACKED_CONFIG=true sudo ./install-system.sh`.
 
 ## Shared Machines
 
@@ -179,7 +179,7 @@ TokenContainer is intentionally convenient for agentic coding. Claude Code is la
 
 Use TokenContainer only with trusted workspaces and host mounts. Avoid mounting secrets or directories that the agent should not read or modify. Recreating the container preserves configured host-mounted state, but it will stop active processes inside the container.
 
-Claude state is mounted from `CLAUDE_STATE_DIR`, which defaults to your host `${HOME}/.claude`; `${CLAUDE_STATE_DIR}.json` is mounted as `/home/node/.claude.json`. Codex state is mounted from `CODEX_STATE_DIR`, which defaults to your host `${HOME}/.codex`.
+Claude state is mounted from `CLAUDE_STATE_DIR`, which defaults to `${SCRIPT_DIR}/.lemon/.claude`; `${CLAUDE_STATE_DIR}.json` is mounted as `/home/node/.claude.json`. Codex state is mounted from `CODEX_STATE_DIR`, which defaults to `${SCRIPT_DIR}/.lemon/.codex`.
 
 ## Repository Notes
 

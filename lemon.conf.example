@@ -11,9 +11,10 @@ WORKSPACE_DIR=${HOME}/code
 LEMON_RUNTIME_DIR=${HOME}/.local/share/lemon
 
 # Agent state directories mounted into the container.
+# By default these live under this checkout's .lemon directory.
 # Claude's companion JSON file is taken from "${CLAUDE_STATE_DIR}.json".
-# CLAUDE_STATE_DIR=${HOME}/.claude
-# CODEX_STATE_DIR=${HOME}/.codex
+# CLAUDE_STATE_DIR=${SCRIPT_DIR}/.lemon/.claude
+# CODEX_STATE_DIR=${SCRIPT_DIR}/.lemon/.codex
 
 # Optional image/container overrides.
 # IMAGE_NAME=claude-dev

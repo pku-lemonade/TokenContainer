@@ -1,4 +1,5 @@
 # Local tool state
+.lemon/
 .claude/
 .codex/
 

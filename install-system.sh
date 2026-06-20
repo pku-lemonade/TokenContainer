@@ -9,6 +9,7 @@ INSTALL_ROOT=${INSTALL_ROOT:-${PREFIX}/share/${COMMAND_NAME}}
 CONFIG_PATH=${CONFIG_PATH:-${INSTALL_ROOT}/lemon.conf}
 REPO_CONFIG_PATH=${REPO_CONFIG_PATH:-${SCRIPT_DIR}/lemon.conf}
 USE_TRACKED_CONFIG=${USE_TRACKED_CONFIG:-false}
+INSTALL_LOCAL_CONFIG_OVERRIDES=${INSTALL_LOCAL_CONFIG_OVERRIDES:-auto}
 TARGET_PODMAN_USER=${TARGET_PODMAN_USER:-${SUDO_USER:-${USER:-}}}
 TARGET_SHARED_SOCKET_PATH=${TARGET_SHARED_SOCKET_PATH:-}
 TARGET_HOME_DIR=${TARGET_HOME_DIR:-}
@@ -30,6 +31,31 @@ should_use_tracked_config() {
       exit 1
       ;;
   esac
+}
+
+should_install_local_config_overrides() {
+  case "${INSTALL_LOCAL_CONFIG_OVERRIDES}" in
+    1|true|TRUE|yes|YES|on|ON) return 0 ;;
+    0|false|FALSE|no|NO|off|OFF) return 1 ;;
+    auto)
+      [[ -r "${REPO_CONFIG_PATH}" ]]
+      return
+      ;;
+    *)
+      printf 'Invalid INSTALL_LOCAL_CONFIG_OVERRIDES value: %s\n' "${INSTALL_LOCAL_CONFIG_OVERRIDES}" >&2
+      exit 1
+      ;;
+  esac
+}
+
+write_generated_config() {
+  cat > "${CONFIG_PATH}" <<EOF
+PODMAN_SERVICE_URL=unix://${TARGET_SHARED_SOCKET_PATH}
+WORKSPACE_DIR=${TARGET_WORKSPACE_DIR}
+LEMON_RUNTIME_DIR=${TARGET_LEMON_RUNTIME_DIR}
+CLAUDE_STATE_DIR=${TARGET_CLAUDE_STATE_DIR}
+CODEX_STATE_DIR=${TARGET_CODEX_STATE_DIR}
+EOF
 }
 
 if [[ "${EUID}" -ne 0 ]]; then
@@ -66,11 +92,11 @@ if [[ -z "${TARGET_LEMON_RUNTIME_DIR}" ]]; then
 fi
 
 if [[ -z "${TARGET_CLAUDE_STATE_DIR}" ]]; then
-  TARGET_CLAUDE_STATE_DIR="${TARGET_HOME_DIR}/.claude"
+  TARGET_CLAUDE_STATE_DIR="${SCRIPT_DIR}/.lemon/.claude"
 fi
 
 if [[ -z "${TARGET_CODEX_STATE_DIR}" ]]; then
-  TARGET_CODEX_STATE_DIR="${TARGET_HOME_DIR}/.codex"
+  TARGET_CODEX_STATE_DIR="${SCRIPT_DIR}/.lemon/.codex"
 fi
 
 install -d -m 755 \
@@ -105,13 +131,13 @@ install -m 644 "${SCRIPT_DIR}/templates/lemon-podman-proxy.service" "${INSTALL_R
 if should_use_tracked_config; then
   install -m 644 "${REPO_CONFIG_PATH}" "${CONFIG_PATH}"
 else
-  cat > "${CONFIG_PATH}" <<EOF
-PODMAN_SERVICE_URL=unix://${TARGET_SHARED_SOCKET_PATH}
-WORKSPACE_DIR=${TARGET_WORKSPACE_DIR}
-LEMON_RUNTIME_DIR=${TARGET_LEMON_RUNTIME_DIR}
-CLAUDE_STATE_DIR=${TARGET_CLAUDE_STATE_DIR}
-CODEX_STATE_DIR=${TARGET_CODEX_STATE_DIR}
-EOF
+  write_generated_config
+  if should_install_local_config_overrides; then
+    {
+      printf '\n# Local overrides from %s\n' "${REPO_CONFIG_PATH}"
+      cat "${REPO_CONFIG_PATH}"
+    } >> "${CONFIG_PATH}"
+  fi
 fi
 
 ln -sfn "${INSTALL_ROOT}/${COMMAND_NAME}" "${BIN_DIR}/${COMMAND_NAME}"
