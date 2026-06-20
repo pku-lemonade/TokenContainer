@@ -7,6 +7,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
     TZ="${TZ}" \
     SHELL=/bin/bash \
+    NPM_CONFIG_PREFIX=/home/node/.local \
     NPM_CONFIG_UPDATE_NOTIFIER=false
 
 # Proxy: both UPPER_CASE (standard) and lower_case (curl, wget, Python requests)
@@ -41,15 +42,13 @@ RUN echo 'node ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/node
 
 COPY lib/container-scripts/ /usr/local/lib/lemon/
 
-RUN mkdir -p /workspace /home/node/.claude \
+RUN mkdir -p /workspace /home/node/.claude /home/node/.local/lib/node_modules \
  && chown -R node:node /home/node
 
 USER node
 
 RUN curl -fsSL https://claude.ai/install.sh | bash \
  && claude --version
-
-USER root
 
 RUN npm install -g @openai/codex@latest
 

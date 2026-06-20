@@ -73,6 +73,14 @@ Build the new image without interrupting active sessions:
 lemon build
 ```
 
+Codex is installed in the node-owned npm prefix under `/home/node/.local`, so it can be updated inside the container without sudo:
+
+```sh
+npm install -g @openai/codex@latest
+```
+
+On older images that still use the root-owned `/usr/local` npm prefix, use `sudo npm install -g @openai/codex@latest` or rebuild the image.
+
 Drain active sessions before replacing the running container:
 
 ```sh
